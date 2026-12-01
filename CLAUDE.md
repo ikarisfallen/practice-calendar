@@ -1,0 +1,102 @@
+# Bass practice app (practice-calendar)
+
+A single-page web app that gives David a short daily practice session for walking bass lines and solos,
+built from the bebop head he is currently learning. It was started in a Claude chat on 29-30 November 2026
+and handed over here. This file is the handoff.
+
+## Layout
+
+- `index.html` - the built app (generated; do not edit by hand). Everything is inlined, including abcjs.
+- `src/core.js` - music engine: pitches and keys, MusicXML import, cell selection, generated chord-tone,
+  arpeggio, root, guide-tone and walking lines, chord chart, scale, rhythm-only view, ABC output. No DOM use apart from a parsed XML document passed in.
+- `src/app.js` - the app: state in localStorage (`bassPractice.v1`), session builder, practice-day scheduling,
+  views (Calendar, Today, Tunes, Progress, Settings), recordings in IndexedDB, GitHub sync.
+- `src/audio.js` - backing track (`window.Backing`): drum loop, piano comping, optional lead. Plain Web Audio,
+  ported from David's song practice app (`../song-practice`). Piano (Salamander) and lead (electric guitar)
+  samples are fetched from the same CDNs that app uses, so they need a connection; the drum loops are local.
+- `drums/` - the four 4/4 drum loops (80, 100, 120, 180 bpm) copied from the song practice app.
+- `src/index.tpl.html` - page shell and all CSS. `build.js` inlines abcjs, core.js, audio.js and app.js into it.
+- `heads/` - David's own MusicXML transcriptions. Files listed in `heads/index.json` are imported on first launch.
+- `sw.js`, `manifest.json`, `icon.svg` - static files for installing the app when it is hosted over https.
+- `start-server.bat` - serves the folder at http://localhost:8642 (needs Python).
+
+## Build, run, test
+
+    npm install        # once: abcjs (runtime, inlined) and jsdom (tests only)
+    node build.js      # writes index.html
+    npm run serve      # or double-click start-server.bat, then open http://localhost:8642
+    npm test           # runs the music engine against heads/Yardbird_Suite.musicxml in four keys
+
+Browser data lives per origin and per browser, so localhost:8642 in one browser does not share data with another.
+
+## How a session works
+
+40 minutes by default, 60 as the full hour (25 and 15 as short days). Blocks, all built from the 4-bar phrase
+in focus: Sound and time (scale of the phrase's longest chord), Head (six stages: sing with record, slow, at
+tempo, a fourth up, random key, vary it), Cell, Chord tones, Walking, review passes of Head and Walking, Solo
+(head rhythm with free notes, record a take), then a written review note. Every seventh session adds a
+recorded Full run. Only the Head rating (hard / okay / easy) schedules the phrase and advances its stage.
+
+Added on 30 November 2026 after reading what Janek Gwizdala, Cole Davis and Christian McBride say about practice:
+
+- Walking has four stages of its own per phrase (items `wk:<ref>`): chord tones 1-3-5-7 in order, the same
+  reordered, the written line with half-step approaches, then your own line with the notation hidden. Rating
+  the first Walking pass Easy moves it on a stage; it never schedules anything. The prompt carries three
+  checks: is it clear, am I repeating myself, does each bar lead into the next.
+- Head stage 1 shows a roots line to play while singing the melody over the backing track.
+- The 60-minute session gives Walking 12 minutes and Solo 10. Its Solo block has three steps: thin out the
+  walking line, thirds and sevenths, then the head's rhythm with free notes. Shorter sessions keep the
+  single-step Solo.
+- The 60-minute session ends with a Play-through: a chord chart of the whole form with the backing track
+  (the lead plays the head). The weekly Full run shows the same chart and replaces the Play-through that day.
+
+## Decisions David has made (keep these)
+
+- Scheduling counts practice days, not calendar days. Skipping a day never marks anything missed; the same
+  session waits. After 7 or more days away the next session is review only. At most one new phrase at a time,
+  introduced when every seen phrase has been rated okay or easy twice.
+- The calendar is the home screen. Progress is shown without streaks.
+- The calendar is a week view: seven day columns (Sunday first), each stacking the blocks practiced that day.
+  Every category has its own colour and icon (`ICON` in app.js, `.k-<kind>` colours in the stylesheet), used
+  in the week view, the Today block list, the block screen and the day detail. Below 600px wide the columns
+  show icons only, with a legend underneath.
+- Sessions use only the head being learned. The two Paul Chambers lines from his Freight Trane transcription
+  are built in but off by default (Settings, Extra material).
+- Cell block: a gesture bounded by silence (starts after a rest or the phrase start, ends on a rest or a note
+  held a half note or longer). Prefer exactly five notes, then four or six; from longer runs take the first
+  or last five. Shown in the home key plus six transpositions: fourth up, fifth up, tritone every time, with
+  half step, whole step and third alternating direction and quality so all 12 keys are reached in four passes.
+- Notation never uses a key signature. Every accidental is written beside its note. Scale degrees go under notes.
+- Head melodies are never written into the source code. They come only from David's own MusicXML files, through
+  the `heads/` folder or the Import button on the Tunes tab. If this repo is made public, `heads/` is public too.
+- Every score snippet has a small player at its top right corner: play button, tempo picker (only 80, 100, 120
+  and 180, the tempos the drum loops were recorded at; default 80) and "Play lead" and "Count-in" checkboxes, both off by default. The snippet loops until play is clicked
+  again; the count-in, when on, is one bar of clicks before the first pass. These choices are remembered on the device and are not synced.
+- Sync design: one JSON file in a private GitHub repo through the contents API, token stored on the device only.
+  Recordings stay on the device that made them.
+
+## What has and has not been tested
+
+Tested in headless Chrome at phone and desktop sizes: import, sessions of all three lengths, ratings and
+scheduling, calendar, progress, recordings with a simulated microphone, sync merge against a simulated GitHub.
+The backing track was checked in the browser by inspecting what gets scheduled (count-in, loop rate, piano and
+lead timing); nobody has listened to it yet.
+Not yet tested: sync against the real GitHub API, a real phone, a real microphone, start-server.bat beyond
+David running it once successfully.
+
+## Not built yet
+
+Metronome, links into David's slowdowner app for play-along, pulling stock lines out of transcriptions
+automatically, hosting (GitHub Pages was the plan; local development for now).
+
+## Research the design leans on
+
+Player advice (mostly from free previews, course outlines and interviews; the detailed lessons are paywalled):
+walking before soloing and 1-3-5-7 as the basis of a line (Cole Davis, crediting Ron Carter), small pieces
+revisited for longer than seems necessary (Janek Gwizdala), by ear and feel first, and playing time with no
+stops (Christian McBride).
+
+Short rotating blocks and spaced review (interleaving and distributed practice studies), self-evaluation and
+aural imitation as the best predictors of improvisation achievement (May 2003), recurring four-interval
+patterns in Charlie Parker solos (Norgaard 2014), which is why cells are about five notes with rhythm attached.
+The evidence is correlational; treat it as well-founded bets.

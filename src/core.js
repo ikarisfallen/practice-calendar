@@ -1,0 +1,379 @@
+/* Music engine: pitches, keys, MusicXML import, head-derived exercises, ABC output. No DOM use except a parsed XML Document passed in. */
+(function (G) {
+  'use strict';
+  const LSEMI = [0, 2, 4, 5, 7, 9, 11], LET = 'CDEFGAB';
+  const FLAT = [[0, 0], [1, -1], [1, 0], [2, -1], [2, 0], [3, 0], [4, -1], [4, 0], [5, -1], [5, 0], [6, -1], [6, 0]];
+  const SHARP = [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [3, 0], [3, 1], [4, 0], [4, 1], [5, 0], [5, 1], [6, 0]];
+  const mod = (n, m) => ((n % m) + m) % m;
+  const midi = p => 12 * (p.o + 1) + LSEMI[p.l] + p.a;
+  const pcOf = r => mod(LSEMI[r.l] + r.a, 12);
+  function spell(m, sharp) { const t = (sharp ? SHARP : FLAT)[mod(m, 12)]; return { l: t[0], a: t[1], o: Math.floor(m / 12) - 1 }; }
+  function withLetter(m, l, sharpFallback) {
+    const o0 = Math.floor(m / 12) - 1;
+    for (const o of [o0, o0 - 1, o0 + 1]) { const a = m - (12 * (o + 1) + LSEMI[l]); if (Math.abs(a) <= 1) return { l, a, o }; }
+    return spell(m, sharpFallback);
+  }
+  const KEYS = [['C', 0, 0, 0], ['F', 3, 0, -1], ['Bb', 6, -1, -2], ['Eb', 2, -1, -3], ['Ab', 5, -1, -4], ['Db', 1, -1, -5], ['Gb', 4, -1, -6], ['B', 6, 0, 5], ['E', 2, 0, 4], ['A', 5, 0, 3], ['D', 1, 0, 2], ['G', 4, 0, 1]]
+    .map(k => ({ name: k[0], l: k[1], a: k[2], fifths: k[3] }));
+  const keyByName = n => KEYS.find(k => k.name === n) || KEYS[0];
+  const keyByFifths = f => KEYS.find(k => k.fifths === f) || KEYS[0];
+  function keySigAlters(key) {
+    const al = [0, 0, 0, 0, 0, 0, 0], sh = [3, 0, 4, 1, 5, 2, 6], fl = [6, 2, 5, 1, 4, 0, 3];
+    for (let i = 0; i < Math.abs(key.fifths); i++) al[(key.fifths > 0 ? sh : fl)[i]] = key.fifths > 0 ? 1 : -1;
+    return al;
+  }
+  const interval = (from, to) => ({ ds: mod(to.l - from.l, 7), st: mod(pcOf(to) - pcOf(from), 12) });
+  function trPitch(p, iv, oct) {
+    const idx = p.o * 7 + p.l + iv.ds, l = mod(idx, 7), o = Math.floor(idx / 7) + (oct || 0);
+    const m = midi(p) + iv.st + 12 * (oct || 0), a = m - (12 * (o + 1) + LSEMI[l]);
+    return Math.abs(a) > 1 ? spell(m, a > 0) : { l, a, o };
+  }
+  function trRoot(r, iv) {
+    const l = mod(r.l + iv.ds, 7), pc = mod(pcOf(r) + iv.st, 12), a = mod(pc - LSEMI[l] + 18, 12) - 6;
+    if (Math.abs(a) > 1) { const t = FLAT[pc]; return { l: t[0], a: t[1] }; }
+    return { l, a };
+  }
+
+  /* ---- chords ---- */
+  const Q = {
+    maj7: { t: [0, 4, 7, 11], s: 'maj7', sc: 'major' }, 6: { t: [0, 4, 7, 9], s: '6', sc: 'major', dg: [0, 2, 4, 5] }, maj: { t: [0, 4, 7], s: '', sc: 'major' },
+    7: { t: [0, 4, 7, 10], s: '7', sc: 'mixo' }, m7: { t: [0, 3, 7, 10], s: 'm7', sc: 'dorian' }, m: { t: [0, 3, 7], s: 'm', sc: 'dorian' },
+    m6: { t: [0, 3, 7, 9], s: 'm6', sc: 'dorian', dg: [0, 2, 4, 5] }, m7b5: { t: [0, 3, 6, 10], s: 'm7b5', sc: 'locrian' }, dim7: { t: [0, 3, 6, 9], s: 'dim7', sc: 'dim' }
+  };
+  const KIND = { major: 'maj', minor: 'm', dominant: '7', 'major-seventh': 'maj7', 'minor-seventh': 'm7', 'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', diminished: 'dim7', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '7', 'dominant-11th': '7', 'dominant-13th': '7', 'major-ninth': 'maj7', 'minor-ninth': 'm7', 'minor-11th': 'm7', 'suspended-fourth': '7', augmented: '7', 'augmented-seventh': '7', 'minor-major': 'm', 'major-minor': 'm' };
+  const SCALES = { major: [[0, 2, 4, 5, 7, 9, 11], 'major'], mixo: [[0, 2, 4, 5, 7, 9, 10], 'Mixolydian'], dorian: [[0, 2, 3, 5, 7, 9, 10], 'Dorian'], locrian: [[0, 1, 3, 5, 6, 8, 10], 'Locrian'], dim: [[0, 2, 3, 5, 6, 8, 9, 11], 'diminished (whole-half)'] };
+  const rootName = r => LET[r.l] + (r.a < 0 ? 'b' : r.a > 0 ? '#' : '');
+  const chordName = c => rootName(c.root) + Q[c.q].s;
+  function chordTones(c) { // pitch classes with spelling
+    const q = Q[c.q], dg = q.dg || [0, 2, 4, 6];
+    return q.t.map((t, i) => { const l = mod(c.root.l + dg[i], 7), pc = mod(pcOf(c.root) + t, 12); let a = mod(pc - LSEMI[l] + 18, 12) - 6; if (Math.abs(a) > 1) { const f = FLAT[pc]; return { l: f[0], a: f[1], pc }; } return { l, a, pc }; });
+  }
+  function degreeLabel(c, m) {
+    const iv = mod(m - pcOf(c.root), 12), t = Q[c.q].t, maj3 = t.includes(4);
+    return ['1', '♭9', '9', maj3 ? '♯9' : '♭3', '3', '11', t.includes(6) ? '♭5' : '♯11', '5', '♭13', t.includes(9) ? '6' : '13', '♭7', '7'][iv];
+  }
+  function spellInChord(c, m, fromAbove, targetLetter) {
+    const ct = chordTones(c).find(x => x.pc === mod(m, 12));
+    if (ct) return withLetter(m, ct.l);
+    const nat = spell(m); if (nat.a === 0) return nat;
+    if (targetLetter == null) return spell(m, !fromAbove);
+    return withLetter(m, mod(targetLetter + (fromAbove ? 1 : -1), 7), !fromAbove);
+  }
+
+  /* ---- notes and bars ---- */
+  // note: {p|null, d (nominal eighths), r (real eighths), tie, ts, tn, ch:[chord], lab, cont}
+  const N = (p, d, extra) => Object.assign({ p, d, r: d }, extra || {});
+  const TYPE = { whole: 8, half: 4, quarter: 2, eighth: 1, '16th': 0.5, '32nd': 0.25 };
+  const kids = (el, name) => Array.from(el.children || el.childNodes).filter(n => n.nodeName === name);
+  const kid = (el, name) => kids(el, name)[0];
+  const txt = (el, name) => { const k = kid(el, name); return k ? k.textContent.trim() : null; };
+
+  function importXML(doc) {
+    const root = doc.documentElement;
+    if (!root || root.nodeName !== 'score-partwise') throw new Error('This does not look like an uncompressed MusicXML file (score-partwise).');
+    let title = '';
+    const work = kid(root, 'work'); if (work) title = txt(work, 'work-title') || '';
+    if (!title) { const mv = txt(root, 'movement-title'); if (mv) title = mv; }
+    if (!title) for (const c of kids(root, 'credit')) { const w = txt(c, 'credit-words'); if (w) { title = w; break; } }
+    const part = kid(root, 'part'); if (!part) throw new Error('No part found in the file.');
+    let div = 1, fifths = 0, solo = false, lastTie = false; const bars = [];
+    for (const m of kids(part, 'measure')) {
+      const notes = [], chords = []; let pos = 0, barSolo = solo;
+      for (const el of Array.from(m.children || m.childNodes)) {
+        if (el.nodeName === 'attributes') {
+          const d = txt(el, 'divisions'); if (d) div = +d;
+          const k = kid(el, 'key'); if (k && txt(k, 'fifths') != null && !bars.length) fifths = +txt(k, 'fifths');
+        } else if (el.nodeName === 'harmony') {
+          const r = kid(el, 'root'); if (!r) continue;
+          const off = +(txt(el, 'offset') || 0) / div * 2, kindEl = kid(el, 'kind');
+          chords.push({ t: pos + off, ch: { root: { l: LET.indexOf(txt(r, 'root-step')), a: +(txt(r, 'root-alter') || 0) }, q: KIND[kindEl ? kindEl.textContent.trim() : 'major'] || 'maj' } });
+        } else if (el.nodeName === 'direction') {
+          const w = (el.textContent || '').trim().toLowerCase();
+          if (/end\s*solo/.test(w)) solo = false; else if (/\bsolo\b/.test(w)) { solo = true; if (pos <= 4) barSolo = true; }
+        } else if (el.nodeName === 'forward') {
+          const r = +txt(el, 'duration') / div * 2; notes.push(Object.assign(N(null, r), { t: pos })); pos += r;
+        } else if (el.nodeName === 'note') {
+          if (kid(el, 'grace') || kid(el, 'chord')) continue;
+          const v = txt(el, 'voice'); if (v && v !== '1') continue;
+          const r = +(txt(el, 'duration') || 0) / div * 2, type = txt(el, 'type'), tm = kid(el, 'time-modification');
+          let d = type && TYPE[type] ? TYPE[type] * (kids(el, 'dot').length ? 1.5 : 1) : r;
+          if (!tm && Math.abs(d - r) > 0.01) d = r;
+          const n = { p: null, d, r, t: pos };
+          const pe = kid(el, 'pitch');
+          if (pe) n.p = { l: LET.indexOf(txt(pe, 'step')), a: Math.round(+(txt(pe, 'alter') || 0)), o: +txt(pe, 'octave') };
+          if (tm) { n.tn = +(txt(tm, 'actual-notes') || 3); const nt = kid(el, 'notations'); if (nt && kids(nt, 'tuplet').some(t => t.getAttribute('type') === 'start')) n.ts = true; }
+          const ties = kids(el, 'tie').map(t => t.getAttribute('type'));
+          if (lastTie && n.p) n.cont = true;
+          n.tie = ties.includes('start'); lastTie = n.tie;
+          if (!n.p) lastTie = false;
+          notes.push(n); pos += r;
+        }
+      }
+      chords.forEach(c => { c.t = Math.max(0, Math.round(c.t * 2) / 2); });
+      bars.push({ notes, chords, solo: barSolo });
+    }
+    if (!bars.some(b => b.notes.some(n => n.p))) throw new Error('No notes found in the first part.');
+    return { title: title || 'Untitled', key: keyByFifths(fifths).name, bars };
+  }
+
+  // Build a self-contained passage (bars with chords attached to notes) from tune bars [from,to)
+  function passage(tune, from, to) {
+    let active = null;
+    for (let i = from - 1; i >= 0 && !active; i--) { const c = tune.bars[i].chords; if (c.length) active = c[c.length - 1].ch; }
+    const bars = [];
+    for (let i = from; i < Math.min(to, tune.bars.length); i++) {
+      const b = tune.bars[i], chords = b.chords.map(c => ({ t: c.t, ch: c.ch }));
+      if (active && !chords.some(c => c.t === 0)) chords.unshift({ t: 0, ch: active, carried: i !== from });
+      const notes = b.notes.map(n => Object.assign({}, n, { ch: null }));
+      let t = 0; notes.forEach(n => { n.t = t; t += n.r; });
+      if (i === from && notes.length && notes[0].cont) notes[0].cont = false;
+      chords.forEach(c => { if (c.carried) return; const tgt = notes.find(n => n.t >= c.t - 0.01) || notes[notes.length - 1]; if (tgt) (tgt.ch = tgt.ch || []).push(c.ch); });
+      if (chords.length) active = chords[chords.length - 1].ch;
+      bars.push({ notes, chords, solo: b.solo });
+    }
+    const last = bars[bars.length - 1]; if (last && last.notes.length) last.notes[last.notes.length - 1].tie = false;
+    return bars;
+  }
+  function transpose(bars, iv, oct) {
+    return bars.map(b => ({
+      solo: b.solo,
+      chords: b.chords.map(c => ({ t: c.t, ch: { root: trRoot(c.ch.root, iv), q: c.ch.q }, carried: c.carried })),
+      notes: b.notes.map(n => Object.assign({}, n, { p: n.p ? trPitch(n.p, iv, oct) : null, ch: n.ch ? n.ch.map(c => ({ root: trRoot(c.root, iv), q: c.q })) : null }))
+    }));
+  }
+  function inKey(bars, homeKey, key, lo, hi, centre) {
+    const iv = interval(keyByName(homeKey), keyByName(key));
+    const ms = []; bars.forEach(b => b.notes.forEach(n => { if (n.p) ms.push(midi(n.p) + iv.st); }));
+    let best = 0, bestScore = 1e9;
+    for (const k of [-2, -1, 0, 1]) {
+      const bad = ms.filter(m => m + 12 * k < lo || m + 12 * k > hi).length, mean = ms.reduce((a, b) => a + b, 0) / (ms.length || 1) + 12 * k;
+      const score = bad * 100 + Math.abs(mean - centre); if (score < bestScore) { bestScore = score; best = k; }
+    }
+    return transpose(bars, iv, best);
+  }
+  function addDegrees(bars) {
+    let active = null;
+    bars.forEach(b => b.notes.forEach(n => {
+      const cs = b.chords.filter(c => c.t <= n.t + 0.01); if (cs.length) active = cs[cs.length - 1].ch;
+      n.lab = n.p && active ? (n.cont ? '*' : degreeLabel(active, midi(n.p))) : null;
+    }));
+    return bars;
+  }
+
+  /* ---- slots and targets: what the head lands on at each chord ---- */
+  function slots(bars) {
+    const out = [];
+    bars.forEach((b, bi) => {
+      const len = Math.round(b.notes.reduce((a, n) => a + n.r, 0)) || 8;
+      const cs = b.chords.map(c => ({ t: Math.min(len - 2, Math.round(c.t / 2) * 2), ch: c.ch })).sort((x, y) => x.t - y.t);
+      const uniq = []; cs.forEach(c => { const u = uniq.find(x => x.t === c.t); if (u) u.ch = c.ch; else uniq.push(c); });
+      if (!uniq.length) return;
+      if (uniq[0].t !== 0) uniq[0].t = 0;
+      uniq.forEach((c, i) => {
+        const end = i + 1 < uniq.length ? uniq[i + 1].t : len;
+        let tgt = b.notes.find(n => n.p && !n.cont && n.t >= c.t - 0.01 && n.t < end - 0.01);
+        if (!tgt) tgt = b.notes.find(n => n.p && n.t <= c.t + 0.01 && n.t + n.r > c.t + 0.01);
+        const third = chordTones(c.ch)[1];
+        out.push({ bar: bi, t: c.t, beats: Math.max(1, Math.round((end - c.t) / 2)), ch: c.ch, target: tgt ? { l: tgt.p.l, a: tgt.p.a, fromHead: true } : { l: third.l, a: third.a } });
+      });
+    });
+    return out;
+  }
+  function place(pc, near, lo, hi) {
+    let best = null;
+    for (let o = 0; o <= 6; o++) { const p = { l: pc.l, a: pc.a, o }, m = midi(p); if (m < lo || m > hi) continue; if (!best || Math.abs(m - near) < Math.abs(midi(best) - near)) best = p; }
+    return best || { l: pc.l, a: pc.a, o: 3 };
+  }
+  function toneLadder(ch, lo, hi) { const out = []; chordTones(ch).forEach(t => { for (let o = 0; o <= 6; o++) { const p = { l: t.l, a: t.a, o }; const m = midi(p); if (m >= lo && m <= hi) out.push(p); } }); return out.sort((a, b) => midi(a) - midi(b)); }
+  function assemble(sl, lines, nBars) {
+    const bars = []; for (let i = 0; i < nBars; i++) bars.push({ notes: [], chords: [] });
+    sl.forEach((s, i) => { const b = bars[s.bar]; b.chords.push({ t: s.t, ch: s.ch }); lines[i].forEach((p, j) => b.notes.push(Object.assign(N(p, 2), { ch: j === 0 ? [s.ch] : null, lab: degreeLabel(s.ch, midi(p)) }))); });
+    bars.forEach(b => { let t = 0; b.notes.forEach(n => { n.t = t; t += n.r; }); });
+    return bars.filter(b => b.notes.length);
+  }
+  function walkingLine(bars) {
+    const sl = slots(bars); if (!sl.length) return [];
+    const LO = 40, HI = 60, lines = []; let cur = place(sl[0].target, 48, 43, 57);
+    sl.forEach((s, i) => {
+      const nx = sl[(i + 1) % sl.length], nxt = place(nx.target, midi(cur), LO, HI), line = [cur];
+      if (s.beats >= 2) {
+        let above = midi(nxt) <= midi(cur); let am = midi(nxt) + (above ? 1 : -1);
+        if (am === midi(cur) || am < LO - 1 || am > HI + 1) { above = !above; am = midi(nxt) + (above ? 1 : -1); }
+        const ladder = toneLadder(s.ch, LO, HI), mids = [], need = s.beats - 2, dir = am >= midi(cur) ? 1 : -1;
+        let between = ladder.filter(p => dir > 0 ? (midi(p) > midi(cur) && midi(p) < am) : (midi(p) < midi(cur) && midi(p) > am));
+        if (dir < 0) between.reverse();
+        if (between.length >= need) for (let k = 0; k < need; k++) mids.push(between[Math.floor(k * between.length / need)]);
+        else {
+          let last = midi(cur); const pool = ladder.filter(p => midi(p) !== midi(cur) && midi(p) !== am);
+          for (let k = 0; k < need; k++) { const c = pool.filter(p => !mids.includes(p)).sort((a, b) => Math.abs(midi(a) - last) - Math.abs(midi(b) - last))[0]; if (!c) break; mids.push(c); last = midi(c); }
+          mids.sort((a, b) => dir * (Math.abs(midi(a) - am) - Math.abs(midi(b) - am)) * -1);
+          while (mids.length < need) mids.push(cur);
+        }
+        mids.forEach(p => line.push(p)); line.push(spellInChord(s.ch, am, above, nxt.l));
+      }
+      lines.push(line); cur = nxt;
+    });
+    return assemble(sl, lines, bars.length);
+  }
+  function chordToneLine(bars) {
+    const sl = slots(bars), lines = []; let near = 52;
+    sl.forEach(s => {
+      const start = place(s.target, near, 43, 62), ladder = toneLadder(s.ch, 40, 66), up = midi(start) < 55, line = [start]; let m = midi(start);
+      for (let k = 1; k < s.beats; k++) { const c = up ? ladder.find(p => midi(p) > m) : ladder.slice().reverse().find(p => midi(p) < m); if (!c) break; line.push(c); m = midi(c); }
+      while (line.length < s.beats) line.push(line[line.length - 1]);
+      lines.push(line); near = 52;
+    });
+    return assemble(sl, lines, bars.length);
+  }
+  // Lines that put fixed chord degrees on each chord's beats. fn(slot, i) returns [[pitch, eighths], ...] filling the slot.
+  function slotLine(bars, fn) {
+    const out = bars.map(() => ({ notes: [], chords: [] }));
+    slots(bars).forEach((s, i) => { const b = out[s.bar]; b.chords.push({ t: s.t, ch: s.ch }); fn(s, i).forEach(([p, d], j) => b.notes.push(Object.assign(N(p, d), { ch: j === 0 ? [s.ch] : null, lab: degreeLabel(s.ch, midi(p)) }))); });
+    out.forEach(b => { let t = 0; b.notes.forEach(n => { n.t = t; t += n.r; }); });
+    return out.filter(b => b.notes.length);
+  }
+  const lowRoot = ch => place(ch.root, 43, 40, 51);
+  // Walking stages 1 and 2: root, third, fifth, seventh of each chord, one per beat, in order or reordered (always from the root).
+  function arpLine(bars, reorder) {
+    const ORD = [[0, 3, 2, 1], [0, 2, 1, 3], [0, 1, 3, 2], [0, 2, 3, 1]];
+    return slotLine(bars, (s, i) => {
+      const rm = midi(lowRoot(s.ch)), up = chordTones(s.ch).map(t => withLetter(rm + mod(t.pc - pcOf(s.ch.root), 12), t.l));
+      if (up.length < 4) up.push(withLetter(rm + 12, s.ch.root.l));
+      const ord = reorder ? ORD[i % ORD.length] : [0, 1, 2, 3], line = [];
+      for (let k = 0; k < s.beats; k++) line.push([up[ord[k % 4]], 2]);
+      return line;
+    });
+  }
+  const rootLine = bars => slotLine(bars, s => [[lowRoot(s.ch), s.beats * 2]]);
+  // Third then seventh of each chord (fifth where there is no seventh), each placed close to the note before it.
+  function guideLine(bars) {
+    let near = 55;
+    return slotLine(bars, s => {
+      const ct = chordTones(s.ch), third = place(ct[1], near, 45, 64), sev = place(ct[3] || ct[2], midi(third), 45, 64);
+      if (s.beats < 2) { near = midi(third); return [[third, 2]]; }
+      near = midi(sev); const first = Math.floor(s.beats / 2) * 2;
+      return [[third, first], [sev, s.beats * 2 - first]];
+    });
+  }
+  // Chord chart: one slash per beat with the chord symbols, for playing through a longer stretch of the form.
+  function chart(bars) {
+    return bars.map(b => {
+      const n = Math.max(1, Math.round(b.notes.reduce((a, x) => a + x.r, 0) / 2) || 4), notes = [];
+      for (let k = 0; k < n; k++) notes.push(Object.assign(N({ l: 1, a: 0, o: 3 }, 2), { t: k * 2 }));
+      b.chords.forEach(c => { if (c.carried) return; const x = notes[Math.min(n - 1, Math.round(c.t / 2))]; (x.ch = x.ch || []).push(c.ch); });
+      return { chords: b.chords, notes };
+    });
+  }
+  function rhythmOnly(bars) { return bars.map(b => ({ chords: b.chords, notes: b.notes.map(n => Object.assign({}, n, { p: n.p ? { l: 1, a: 0, o: 3 } : null, lab: null })) })); }
+
+  /* ---- cells: 5-note fragments with their rhythm ---- */
+  // Cells are short gestures bounded by silence: they start after a rest (or the phrase start) and end on a rest or a held note.
+  function cells(bars) {
+    const seq = []; let prevRest = true, cur = null;
+    bars.forEach((b, bi) => b.notes.forEach((n, ni) => {
+      if (!n.p) { if (cur) cur.restAfter = true; cur = null; prevRest = true; return; }
+      if (n.cont && cur) { cur.to = { bi, ni }; cur.dur += n.r; return; }
+      cur = { from: { bi, ni }, to: { bi, ni }, dur: n.r, m: midi(n.p), start: prevRest, restAfter: false }; seq.push(cur); prevRest = false;
+    }));
+    if (seq.length) seq[seq.length - 1].restAfter = true;
+    const groups = []; let g = [];
+    seq.forEach(x => { if (x.start && g.length) { groups.push(g); g = []; } g.push(x); if (x.restAfter || x.dur >= 4) { groups.push(g); g = []; } });
+    if (g.length) groups.push(g);
+    const mk = (arr, tier) => ({ from: arr[0].from, to: arr[arr.length - 1].to, n: arr.length, tier, distinct: new Set(arr.map(x => x.m)).size });
+    let out = [];
+    groups.forEach(gr => {
+      if (gr.length === 5) out.push(mk(gr, 0));
+      else if (gr.length === 4 || gr.length === 6) out.push(mk(gr, 1));
+      else if (gr.length > 6) { out.push(mk(gr.slice(0, 5), 2)); out.push(mk(gr.slice(-5), 2)); }
+      else if (gr.length === 3) out.push(mk(gr, 3));
+    });
+    out = out.filter(c => c.distinct >= 2);
+    if (!out.length && seq.length >= 3) out.push(mk(seq.slice(0, Math.min(5, seq.length)), 4));
+    const good = out.filter(c => c.tier <= 2);
+    return (good.length ? good : out).sort((x, y) => x.tier - y.tier);
+  }
+  function cellBars(bars, c) {
+    const out = [];
+    for (let bi = c.from.bi; bi <= c.to.bi; bi++) {
+      const b = bars[bi];
+      out.push({ chords: b.chords, notes: b.notes.map((n, ni) => { const inside = (bi > c.from.bi || ni >= c.from.ni) && (bi < c.to.bi || ni <= c.to.ni); return inside ? Object.assign({}, n, bi === c.to.bi && ni === c.to.ni ? { tie: false } : {}) : Object.assign({}, n, { p: null, tie: false, cont: false, ch: n.ch, lab: null }); }) });
+    }
+    return out;
+  }
+  function cellCycle(bars, c, n) {
+    let cur = cellBars(bars, c), all = cur.slice(); const up4 = { ds: 3, st: 5 };
+    for (let i = 1; i < (n || 3); i++) {
+      const ms = []; cur.forEach(b => b.notes.forEach(x => { if (x.p) ms.push(midi(x.p)); }));
+      const top = Math.max.apply(null, ms) + 5; cur = transpose(cur, up4, top > 64 ? -1 : 0); all = all.concat(cur);
+    }
+    return all;
+  }
+
+  /* ---- scale for the day ---- */
+  function mainChord(bars) { const w = new Map(); slots(bars).forEach(s => { const k = chordName(s.ch); w.set(k, { ch: s.ch, n: (w.get(k) ? w.get(k).n : 0) + s.beats }); }); let best = null; w.forEach(v => { if (!best || v.n > best.n) best = v; }); return best ? best.ch : null; }
+  function scaleBars(ch) {
+    const sc = SCALES[Q[ch.q].sc], steps = sc[0], rootP = place(ch.root, 45, 40, 51), rm = midi(rootP);
+    const pit = (st, i) => steps.length === 7 ? withLetter(rm + st, mod(ch.root.l + i, 7)) : spell(rm + st);
+    const up = steps.map((s, i) => pit(s, i)); up.push(steps.length === 7 ? withLetter(rm + 12, ch.root.l) : spell(rm + 12));
+    const bars = [];
+    if (steps.length === 7) {
+      bars.push({ chords: [{ t: 0, ch }], notes: up.map((p, i) => Object.assign(N(p, 1), { ch: i === 0 ? [ch] : null })) });
+      const down = up.slice(0, 7).reverse(); bars.push({ chords: [], notes: down.map((p, i) => N(p, i === 6 ? 2 : 1)) });
+    } else {
+      bars.push({ chords: [{ t: 0, ch }], notes: up.slice(0, 8).map((p, i) => Object.assign(N(p, 1), { ch: i === 0 ? [ch] : null })) });
+      bars.push({ chords: [], notes: up.slice(1).reverse().map(p => N(p, 1)) }); bars.push({ chords: [], notes: [N(up[0], 8)] });
+    }
+    const ladder = toneLadder(ch, rm, rm + 12); while (ladder.length < 4) ladder.push(ladder[ladder.length - 1]);
+    bars.push({ chords: [], notes: ladder.slice(0, 4).map(p => N(p, 2)) });
+    bars.forEach(b => { let t = 0; b.notes.forEach(n => { n.t = t; t += n.r; }); });
+    return { bars, name: rootName(ch.root) + ' ' + sc[1], chord: chordName(ch) };
+  }
+
+  /* ---- ABC output ---- */
+  function len(d) { const n = Math.round(d * 4); if (n === 4) return ''; if (n % 4 === 0) return String(n / 4); if (n % 2 === 0) return n === 2 ? '/' : (n / 2) + '/'; return n + '/4'; }
+  function toABC(bars, keyName, opts) {
+    opts = opts || {}; const sig = [0, 0, 0, 0, 0, 0, 0], music = [], words = []; // no key signatures: every accidental is written beside its note
+    bars.forEach(b => {
+      const st = {}; let s = '', pos = 0, prevBeam = false;
+      b.notes.forEach(n => {
+        const beamable = !!n.p && n.d < 2, inTup = n.tn && !n.ts;
+        if (!(beamable && prevBeam && (inTup || Math.abs(pos % 4) > 0.01))) s += ' ';
+        if (n.ch && n.ch.length) s += '"' + n.ch.map(chordName).join(' ') + '"';
+        if (n.ts) s += '(' + (n.tn || 3);
+        if (!n.p) s += 'z' + len(n.d);
+        else {
+          const k = n.p.l + ':' + n.p.o, cur = k in st ? st[k] : sig[n.p.l]; let acc = '';
+          if (cur !== n.p.a) { acc = n.p.a === 0 ? '=' : n.p.a > 0 ? '^'.repeat(n.p.a) : '_'.repeat(-n.p.a); st[k] = n.p.a; }
+          const o = n.p.o, L = LET[n.p.l];
+          s += acc + (o >= 5 ? L.toLowerCase() + "'".repeat(o - 5) : L + ','.repeat(4 - o)) + len(n.d) + (n.tie ? '-' : '');
+          if (opts.labels) words.push(n.lab || '*');
+        }
+        prevBeam = beamable; pos += n.r;
+      });
+      music.push(s.trim());
+    });
+    let abc = 'X:1\nL:1/8\nM:4/4\nK:C clef=bass' + (opts.rhythm ? ' style=rhythm' : '') + '\n' + music.join(' | ') + ' |]\n';
+    if (opts.labels && words.some(w => w !== '*')) abc += 'w: ' + words.join(' ') + '\n';
+    return abc;
+  }
+
+  /* ---- built-in lines from the Freight Trane transcription (written pitch, key of Ab) ---- */
+  function parseLine(str) {
+    return str.split('|').map(bs => {
+      const bar = { notes: [], chords: [] }; let pend = null, t = 0;
+      bs.trim().split(/\s+/).forEach(tok => {
+        const cm = tok.match(/^\[([A-G])(b|#)?(.*)\]$/);
+        if (cm) { pend = { root: { l: LET.indexOf(cm[1]), a: cm[2] === 'b' ? -1 : cm[2] === '#' ? 1 : 0 }, q: cm[3] }; bar.chords.push({ t, ch: pend }); return; }
+        const m = tok.match(/^([A-G])(b|#)?(\d)(\/)?$/); const d = m[4] ? 1 : 2;
+        bar.notes.push(Object.assign(N({ l: LET.indexOf(m[1]), a: m[2] === 'b' ? -1 : m[2] === '#' ? 1 : 0, o: +m[3] }, d), { t, ch: pend ? [pend] : null })); pend = null; t += d;
+      });
+      return bar;
+    });
+  }
+  const LINES = {
+    'ln:A': { title: 'PC line A', where: 'Freight Trane, bars 1–4 of the form', key: 'Ab', bars: parseLine('[Abmaj7] Ab4 G4 Gb4 Ab4 | [Gm7b5] G4 F4 [C7] E4 C4 | [Fm7] F3 F4 [Em7] B3 E4 | [Ebm7] Eb4 Bb3 [Ab7] C4 Eb4') },
+    'ln:B': { title: 'PC line B', where: 'Freight Trane, bars 8–12 of the form', key: 'Ab', bars: parseLine('[Bm7] D3 F#3 [E7] E3 B3 | [Bbm7] F3 G3 Ab3 A3 | [Eb7] Bb3 C4 Db4 B3 | [Ab7] C4 G3 [F7] Eb4 E4 | [Bbm7] F4 E4/ E4/ [Eb7] Eb4 Eb3') }
+  };
+
+  G.Core = { KEYS, keyByName, midi, importXML, passage, inKey, addDegrees, slots, walkingLine, chordToneLine, arpLine, rootLine, guideLine, chart, rhythmOnly, cells, cellBars, cellCycle, mainChord, scaleBars, toABC, chordName, chordIvs: c => ({ pc: pcOf(c.root), t: Q[c.q].t }), LINES, interval, transpose };
+})(typeof window !== 'undefined' ? window : globalThis);

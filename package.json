@@ -1,0 +1,12 @@
+{
+  "name": "practice-calendar",
+  "private": true,
+  "description": "Daily bass practice app built around bebop heads",
+  "scripts": {
+    "build": "node build.js",
+    "serve": "python -m http.server 8642 --bind 127.0.0.1",
+    "test": "node test/core.test.js heads/Yardbird_Suite.musicxml"
+  },
+  "dependencies": { "abcjs": "6.7.3" },
+  "devDependencies": { "jsdom": "31.0.1" }
+}
