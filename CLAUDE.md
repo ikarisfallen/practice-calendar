@@ -32,7 +32,7 @@ Browser data lives per origin and per browser, so localhost:8642 in one browser 
 ## How a session works
 
 40 minutes by default, 60 as the full hour (25 and 15 as short days). Blocks, all built from the 4-bar phrase
-in focus: Sound and time (scale of the phrase's longest chord), Head (six stages: sing with record, slow, at
+in focus: Scales (the scale of the phrase's longest chord; called "Sound and time" until 1 December 2026), Head (six stages: sing with record, slow, at
 tempo, a fourth up, random key, vary it), Cell, Chord tones, Walking, review passes of Head and Walking, Solo
 (head rhythm with free notes, record a take), then a written review note. Every seventh session adds a
 recorded Full run. Only the Head rating (hard / okay / easy) schedules the phrase and advances its stage.
@@ -50,11 +50,14 @@ Added on 30 November 2026 after reading what Janek Gwizdala, Cole Davis and Chri
 - The 60-minute session ends with a Play-through: a chord chart of the whole form with the backing track
   (the lead plays the head). The weekly Full run shows the same chart and replaces the Play-through that day.
 
-Sound and time, reworked on 1 December 2026 (`scaleSet` in core.js):
+The Scales block (formerly "Sound and time"), reworked on 1 December 2026 (`scaleSet` in core.js):
 
 - Still one scale per phrase, from its longest chord: major, Mixolydian, Dorian, Locrian or whole-half diminished.
   Scale only, no arpeggio.
-- Four ways per session, each written ascending then descending inside one octave: "Up and down" and
+- Block length: 8 minutes with four ways in the 60-minute session, 6 minutes with three ways (one rotating
+  pattern) in the 40-minute session, about two minutes a way. The time came from Chord tones (now 4 minutes in
+  both) and, at 60, from Cell (5). Totals are exactly 60 and 40. The 25 and 15 minute sessions have no Scales block.
+- The ways, each written ascending then descending inside one octave: "Up and down" and
   "Chromatic (Barry Harris)" every time, plus two that rotate from thirds, groups of four, fourths and groups
   of three.
 - Chromatic (Barry Harris), from the exercise sheet David supplied: scale notes on the beats; a whole step is

@@ -47,8 +47,8 @@
     else { it.gap = Math.min(16, Math.max(2, (it.gap || 1) * 2)); it.due = s + it.gap; it.ok++; it.stage = Math.min(maxStage(ref), it.stage + 1); }
   }
   const PLAN = {
-    60: [['scale', 4], ['head', 6], ['cell', 6], ['tones', 5], ['walk', 12], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 10], ['play', 5]],
-    40: [['scale', 4], ['head', 4], ['cell', 5], ['tones', 4], ['walk', 4], ['line', 6], ['head', 3, 2], ['walk', 3, 2], ['solo', 4]],
+    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 12], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 10], ['play', 5]],
+    40: [['scale', 6], ['head', 4], ['cell', 5], ['tones', 4], ['walk', 4], ['line', 6], ['head', 3, 2], ['walk', 3, 2], ['solo', 4]],
     25: [['head', 4], ['cell', 4], ['tones', 3], ['walk', 4], ['line', 4], ['solo', 4]],
     15: [['head', 4], ['cell', 3], ['walk', 3], ['solo', 3]]
   };
@@ -66,7 +66,7 @@
     const s = sessionNo(), old = S.current && S.current.n === s ? S.current : null;
     const reviewOnly = old ? old.reviewOnly : (S.lastDone > 0 && now() - S.lastDone >= 7 * DAY);
     const pk = old && old.pk ? old.pk : pickRefs(s, reviewOnly), blocks = [];
-    const useLines = !!S.settings.lines, bonus = useLines ? {} : ({ 40: { head1: 2, cell1: 2, tones1: 1, walk1: 1 }, 25: { head1: 2, cell1: 2 } })[len] || {};
+    const useLines = !!S.settings.lines, bonus = useLines ? {} : ({ 40: { head1: 2, cell1: 2, walk1: 1 }, 25: { head1: 2, cell1: 2 } })[len] || {};
     PLAN[len].forEach(([kind, min, pass]) => {
       if (kind === 'line' && !useLines) return;
       if (!pk.focus && !useLines) return;
@@ -92,10 +92,10 @@
   }
 
   /* ---------- block content ---------- */
-  const KIND = { scale: 'Sound and time', head: 'Head', cell: 'Cell', tones: 'Chord tones', walk: 'Walking', line: 'Vocabulary', solo: 'Solo', play: 'Play-through', run: 'Full run' };
+  const KIND = { scale: 'Scales', head: 'Head', cell: 'Cell', tones: 'Chord tones', walk: 'Walking', line: 'Vocabulary', solo: 'Solo', play: 'Play-through', run: 'Full run' };
   // Each category has an icon here and a colour in the stylesheet (.k-<kind>). Used on the week view and the session screens.
   const ICON = {
-    scale: '<path d="M9 3h6l4 18H5z"/><path d="M12 15l5-8"/>',
+    scale: '<path d="M4 20l16-16" stroke-width="1.4"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="18" cy="6" r="2.2" fill="currentColor"/>',
     head: '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
     cell: '<path d="M8 4H5v16h3M16 4h3v16h-3"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
     tones: '<circle cx="12" cy="5" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="12" cy="19" r="2.4"/>',
@@ -119,10 +119,10 @@
       // bebop or Barry Harris version once the block has been rated Easy twice. The feel rotates with each session played.
       const times = S.log.filter(e => e.kind === 'scale' && e.ref === b.ref).length, sc = C.scaleSet(C.mainChord(v), item('sc:' + b.ref).ok >= 2, times); // the chromatic exercise starts one degree higher each time
       const feel = ['Swing the eighths', 'Straight eighths', 'Swing the eighths and accent the off-beats'][times % 3], straight = times % 3 === 1;
-      const rot = sc.ways.slice(2), pick = [sc.ways[0], sc.ways[1], rot[(2 * times) % rot.length], rot[(2 * times + 1) % rot.length]];
+      const rot = sc.ways.slice(2), pick = [sc.ways[0], sc.ways[1]].concat(b.min >= 8 ? [rot[(2 * times) % rot.length], rot[(2 * times + 1) % rot.length]] : [rot[times % rot.length]]); // about two minutes a row
       o.bars = pick[0].bars; o.title = sc.name; o.feel = feel;
       o.multi = pick.map(w => ({ label: w.label + (w.id === 'step' ? '' : w.id === 'chrom' ? ' · from the ' + (w.from === '1' ? 'root' : w.from) + ', up then down' : ' · up, then down'), bars: w.bars, abc: C.toABC(w.bars, key, { labels: true }), straight }));
-      o.prompt = 'This is the scale of ' + sc.chord + ', the chord that lasts longest in today\'s phrase' + (sc.alt ? ', in its eight-note form: the added note puts the chord tones on the beats' : '') + '. Four ways today, each going up and then coming back down. In the chromatic one the scale notes stay on the beats: a whole step gets the chromatic note in between, and a half step goes to the scale note above and comes back. ' + feel + '. Loop each one with the backing track until it is even in both directions, and listen to your sound.' + (sc.hasAlt && !sc.alt ? ' Rate it Easy twice and the eight-note bebop version takes over.' : '');
+      o.prompt = 'This is the scale of ' + sc.chord + ', the chord that lasts longest in today\'s phrase' + (sc.alt ? ', in its eight-note form: the added note puts the chord tones on the beats' : '') + '. ' + (pick.length === 4 ? 'Four' : 'Three') + ' ways today, each going up and then coming back down. In the chromatic one the scale notes stay on the beats: a whole step gets the chromatic note in between, and a half step goes to the scale note above and comes back. ' + feel + '. Loop each one with the backing track until it is even in both directions, and listen to your sound.' + (sc.hasAlt && !sc.alt ? ' Rate it Easy twice and the eight-note bebop version takes over.' : '');
     } else if (b.kind === 'head' || b.kind === 'line') {
       const st = it.stage, rec = isLine(b.ref) ? 'the Freight Trane record' : 'the record';
       if (b.pass === 2) o.prompt = 'Review. Play it once from memory before you look, then check it against the notation.';
