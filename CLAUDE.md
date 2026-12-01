@@ -87,7 +87,16 @@ David running it once successfully.
 ## Not built yet
 
 Metronome, links into David's slowdowner app for play-along, pulling stock lines out of transcriptions
-automatically, hosting (GitHub Pages was the plan; local development for now).
+automatically.
+
+## Hosting
+
+Published on 30 November 2026 as the public repository `ikarisfallen/practice-calendar`, served by GitHub Pages
+from the root of `main` at https://ikarisfallen.github.io/practice-calendar/. Pushing to `main` redeploys in
+about a minute. `index.html` is generated but committed, because Pages serves it: run `node build.js` before
+committing any change under `src/`. To get a new head onto David's phone, put the MusicXML file in `heads/`,
+add its filename to `heads/index.json`, commit and push. The Import button on the Tunes tab only stores a tune
+in that one browser.
 
 ## Research the design leans on
 
