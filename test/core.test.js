@@ -32,7 +32,7 @@ for(const key of ['C','F','Gb','B']){
   }
   check(`rhythm ${key} ph${i}`,C.toABC(C.rhythmOnly(pas),key,{rhythm:true}));
   const cs=C.cells(pas); if(cs.length){ check(`cell ${key} ph${i} (${cs.length})`,C.toABC(C.cellCycle(pas,cs[i%cs.length],3),key,{})); } else console.log('no cells',key,i);
-  const mc=C.mainChord(pas); const sb=C.scaleBars(mc); check(`scale ${sb.name}`,C.toABC(sb.bars,key,{}));
+  const mc=C.mainChord(pas); for(const alt of [false,true]) for(let fr=0;fr<8;fr++){ const ss=C.scaleSet(mc,alt,fr); ss.ways.forEach(w=>{ check('scale '+ss.name+' '+w.id+' '+fr,C.toABC(w.bars,key,{labels:true})); w.bars.forEach(b=>{const s=b.notes.reduce((a,n)=>a+n.r,0); if(s!==8) console.log('SCALE LEN',ss.name,w.id,s)}); const sm=[].concat(...w.bars.map(b=>b.notes)).filter(n=>n.p).map(n=>C.midi(n.p)); if(Math.min(...sm)<40||Math.max(...sm)>(w.id==='chrom'?67:63)) console.log('SCALE RANGE',ss.name,w.id,Math.min(...sm),Math.max(...sm)); if(sm[0]!==sm[sm.length-1]) console.log('SCALE END',ss.name,w.id); }); }
  }
 }
 {const full=C.passage(tune,0,tune.bars.length), ch=C.chart(full); check('chart full form',C.toABC(ch,tune.key,{rhythm:true})); if(ch.length!==tune.bars.length) console.log('CHART BARS',ch.length);}

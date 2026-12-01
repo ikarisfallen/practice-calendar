@@ -68,7 +68,7 @@
   async function play(bars, opts) {
     stop(); init(); const my = token;
     try { await ctx.resume(); } catch (e) { }
-    const tempo = opts.tempo, e8 = 30 / tempo, bar = 8 * e8, p = plan(bars);
+    const tempo = opts.tempo, e8 = 30 / tempo, bar = 8 * e8, p = plan(bars), sw = opts.straight ? x => x : swing; // straight: the lead plays even eighths
     const [drum, piano, lead] = await Promise.all([load(LOOPS.find(l => tempo < l[0])[1]), kit(PIANO_URL, PIANO), opts.lead ? kit(LEAD_URL, LEAD) : []]);
     if (my !== token) return null;
     const t0 = ctx.currentTime + 0.12, start = opts.countIn ? t0 + bar : t0;
@@ -85,7 +85,7 @@
         const stab = (t, ch, dur) => voicing(ch).forEach(m => note(piano, out.piano, m, at + t * e8, dur, 0.45 + Math.random() * 0.35, 1.2));
         cs.forEach(c => stab(c.t, c.ch, 2 * e8)); // every chord gets a stab where it falls
         if (cs.length === 1 && Math.random() < 0.4) stab(Math.floor(Math.random() * 3) * 2 + 4 / 3, cs[0].ch, e8); // sometimes one upbeat in a one-chord bar
-        if (opts.lead) p.lead.forEach(x => { if (x.s >= bi * 8 && x.s < bi * 8 + 8) note(lead, out.lead, x.m, at + (swing(x.s) - bi * 8) * e8, Math.max(0.08, (swing(x.e) - swing(x.s)) * e8 - 0.02), 0.7, 0.4); });
+        if (opts.lead) p.lead.forEach(x => { if (x.s >= bi * 8 && x.s < bi * 8 + 8) note(lead, out.lead, x.m, at + (sw(x.s) - bi * 8) * e8, Math.max(0.08, (sw(x.e) - sw(x.s)) * e8 - 0.02), 0.7, 0.4); });
         n++;
       }
     };

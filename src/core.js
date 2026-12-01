@@ -41,7 +41,6 @@
     m6: { t: [0, 3, 7, 9], s: 'm6', sc: 'dorian', dg: [0, 2, 4, 5] }, m7b5: { t: [0, 3, 6, 10], s: 'm7b5', sc: 'locrian' }, dim7: { t: [0, 3, 6, 9], s: 'dim7', sc: 'dim' }
   };
   const KIND = { major: 'maj', minor: 'm', dominant: '7', 'major-seventh': 'maj7', 'minor-seventh': 'm7', 'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', diminished: 'dim7', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '7', 'dominant-11th': '7', 'dominant-13th': '7', 'major-ninth': 'maj7', 'minor-ninth': 'm7', 'minor-11th': 'm7', 'suspended-fourth': '7', augmented: '7', 'augmented-seventh': '7', 'minor-major': 'm', 'major-minor': 'm' };
-  const SCALES = { major: [[0, 2, 4, 5, 7, 9, 11], 'major'], mixo: [[0, 2, 4, 5, 7, 9, 10], 'Mixolydian'], dorian: [[0, 2, 3, 5, 7, 9, 10], 'Dorian'], locrian: [[0, 1, 3, 5, 6, 8, 10], 'Locrian'], dim: [[0, 2, 3, 5, 6, 8, 9, 11], 'diminished (whole-half)'] };
   const rootName = r => LET[r.l] + (r.a < 0 ? 'b' : r.a > 0 ? '#' : '');
   const chordName = c => rootName(c.root) + Q[c.q].s;
   function chordTones(c) { // pitch classes with spelling
@@ -311,22 +310,50 @@
 
   /* ---- scale for the day ---- */
   function mainChord(bars) { const w = new Map(); slots(bars).forEach(s => { const k = chordName(s.ch); w.set(k, { ch: s.ch, n: (w.get(k) ? w.get(k).n : 0) + s.beats }); }); let best = null; w.forEach(v => { if (!best || v.n > best.n) best = v; }); return best ? best.ch : null; }
-  function scaleBars(ch) {
-    const sc = SCALES[Q[ch.q].sc], steps = sc[0], rootP = place(ch.root, 45, 40, 51), rm = midi(rootP);
-    const pit = (st, i) => steps.length === 7 ? withLetter(rm + st, mod(ch.root.l + i, 7)) : spell(rm + st);
-    const up = steps.map((s, i) => pit(s, i)); up.push(steps.length === 7 ? withLetter(rm + 12, ch.root.l) : spell(rm + 12));
-    const bars = [];
-    if (steps.length === 7) {
-      bars.push({ chords: [{ t: 0, ch }], notes: up.map((p, i) => Object.assign(N(p, 1), { ch: i === 0 ? [ch] : null })) });
-      const down = up.slice(0, 7).reverse(); bars.push({ chords: [], notes: down.map((p, i) => N(p, i === 6 ? 2 : 1)) });
-    } else {
-      bars.push({ chords: [{ t: 0, ch }], notes: up.slice(0, 8).map((p, i) => Object.assign(N(p, 1), { ch: i === 0 ? [ch] : null })) });
-      bars.push({ chords: [], notes: up.slice(1).reverse().map(p => N(p, 1)) }); bars.push({ chords: [], notes: [N(up[0], 8)] });
-    }
-    const ladder = toneLadder(ch, rm, rm + 12); while (ladder.length < 4) ladder.push(ladder[ladder.length - 1]);
-    bars.push({ chords: [], notes: ladder.slice(0, 4).map(p => N(p, 2)) });
-    bars.forEach(b => { let t = 0; b.notes.forEach(n => { n.t = t; t += n.r; }); });
-    return { bars, name: rootName(ch.root) + ' ' + sc[1], chord: chordName(ch) };
+  // Scale steps as [semitones above the root, scale degree used for spelling]. `alt` names the eight-note bebop or
+  // Barry Harris version of the same scale, whose extra note puts the chord tones on the beats.
+  const D7 = [0, 1, 2, 3, 4, 5, 6], SC = (n, st, dg, alt) => ({ n, s: st.map((x, i) => [x, dg ? dg[i] : null]), alt });
+  const SCALES = {
+    major: SC('major', [0, 2, 4, 5, 7, 9, 11], D7, 'maj6dim'), mixo: SC('Mixolydian', [0, 2, 4, 5, 7, 9, 10], D7, 'dombebop'),
+    dorian: SC('Dorian', [0, 2, 3, 5, 7, 9, 10], D7, 'dorbebop'), locrian: SC('Locrian', [0, 1, 3, 5, 6, 8, 10], D7),
+    dim: SC('diminished (whole-half)', [0, 2, 3, 5, 6, 8, 9, 11]),
+    maj6dim: SC('major sixth diminished', [0, 2, 4, 5, 7, 8, 9, 11], [0, 1, 2, 3, 4, 5, 5, 6]),
+    dombebop: SC('dominant bebop', [0, 2, 4, 5, 7, 9, 10, 11], [0, 1, 2, 3, 4, 5, 6, 6]),
+    dorbebop: SC('Dorian bebop', [0, 2, 3, 4, 5, 7, 9, 10], [0, 1, 2, 2, 3, 4, 5, 6]),
+    m6dim: SC('minor sixth diminished', [0, 2, 3, 5, 7, 8, 9, 11], [0, 1, 2, 3, 4, 5, 5, 6])
+  };
+  const DEG = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
+  // One scale, several ways of playing it inside one octave. Every way is written ascending, then descending. No arpeggios.
+  // `from` is the scale degree (0-based) the chromatic exercise starts on; it wraps round the scale.
+  function scaleSet(ch, alt, from) {
+    const base = Q[ch.q].sc, altId = ch.q === 'm6' || ch.q === 'm' ? 'm6dim' : SCALES[base].alt, sc = SCALES[alt && altId ? altId : base];
+    const rm = midi(place(ch.root, 45, 40, 51)), n = sc.s.length;
+    const tone = i => { const st = sc.s[mod(i, n)], m = rm + st[0] + 12 * Math.floor(i / n); return st[1] == null ? spell(m) : withLetter(m, mod(ch.root.l + st[1], 7)); };
+    const seg = (idx, last) => { // eighth notes, then the last note held to the end of its bar
+      const bars = []; let cur = [], used = 0;
+      const push = (i, d) => { cur.push(i == null ? N(null, d) : i.p ? N(i.p, d) : Object.assign(N(tone(i), d), { lab: DEG[sc.s[mod(i, n)][0]] })); used += d; if (used >= 8) { bars.push(cur); cur = []; used = 0; } };
+      idx.forEach(i => push(i, 1));
+      const rem = 8 - used; if (rem === 5 || rem === 7) { push(last, rem - 1); push(null, 1); } else push(last, rem);
+      return bars;
+    };
+    const R = (a, b) => { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; };
+    const both = (shape, span) => { const up = [].concat(...R(0, n - span).map(i => shape.map(j => i + j))); up.pop(); return seg(up, n).concat(seg(up.map(i => n - i), 0)); }; // every shape ends on the octave, which is the held note
+    // Barry Harris chromatic exercise: scale notes on the beats. A whole step is filled with the chromatic note between;
+    // a half step has none, so the off-beat goes to the scale note above the upper of the two and comes back.
+    const d0 = mod(from || 0, n), mt = i => midi(tone(i));
+    const lo = mt(d0 + n) + 2 > 65 && mt(d0 - n) >= 40 ? d0 - n : d0, hi = lo + n, upIdx = [], dnIdx = [];
+    for (let i = lo; i < hi; i++) { upIdx.push(i); upIdx.push(mt(i + 1) - mt(i) === 2 ? { p: spell(mt(i) + 1, true) } : i + 2); }
+    for (let i = hi; i > lo; i--) { dnIdx.push(i); dnIdx.push(mt(i) - mt(i - 1) === 2 ? { p: spell(mt(i) - 1, false) } : i + 1); }
+    const ways = [
+      { id: 'step', label: 'Up and down', bars: seg(R(0, n).concat(R(1, n - 1).reverse()), 0) },
+      { id: 'chrom', label: 'Chromatic (Barry Harris)', from: DEG[sc.s[d0][0]], bars: seg(upIdx, hi).concat(seg(dnIdx, lo)) },
+      { id: 'thirds', label: 'In thirds', bars: both([0, 2], 2) },
+      { id: 'four', label: 'Groups of four', bars: both([0, 1, 2, 3], 3) },
+      { id: 'fourths', label: 'In fourths', bars: both([0, 3], 3) },
+      { id: 'three', label: 'Groups of three', bars: both([0, 1, 2], 2) }
+    ];
+    ways.forEach(w => { w.bars = w.bars.map((notes, bi) => { let t = 0; notes.forEach(x => { x.t = t; t += x.r; }); if (bi === 0) notes[0].ch = [ch]; return { chords: bi === 0 ? [{ t: 0, ch }] : [], notes }; }); });
+    return { name: rootName(ch.root) + ' ' + sc.n, chord: chordName(ch), alt: !!(alt && altId), hasAlt: !!altId, ways };
   }
 
   /* ---- ABC output ---- */
@@ -375,5 +402,5 @@
     'ln:B': { title: 'PC line B', where: 'Freight Trane, bars 8–12 of the form', key: 'Ab', bars: parseLine('[Bm7] D3 F#3 [E7] E3 B3 | [Bbm7] F3 G3 Ab3 A3 | [Eb7] Bb3 C4 Db4 B3 | [Ab7] C4 G3 [F7] Eb4 E4 | [Bbm7] F4 E4/ E4/ [Eb7] Eb4 Eb3') }
   };
 
-  G.Core = { KEYS, keyByName, midi, importXML, passage, inKey, addDegrees, slots, walkingLine, chordToneLine, arpLine, rootLine, guideLine, chart, rhythmOnly, cells, cellBars, cellCycle, mainChord, scaleBars, toABC, chordName, chordIvs: c => ({ pc: pcOf(c.root), t: Q[c.q].t }), LINES, interval, transpose };
+  G.Core = { KEYS, keyByName, midi, importXML, passage, inKey, addDegrees, slots, walkingLine, chordToneLine, arpLine, rootLine, guideLine, chart, rhythmOnly, cells, cellBars, cellCycle, mainChord, scaleSet, toABC, chordName, chordIvs: c => ({ pc: pcOf(c.root), t: Q[c.q].t }), LINES, interval, transpose };
 })(typeof window !== 'undefined' ? window : globalThis);

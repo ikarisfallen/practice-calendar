@@ -50,6 +50,23 @@ Added on 30 November 2026 after reading what Janek Gwizdala, Cole Davis and Chri
 - The 60-minute session ends with a Play-through: a chord chart of the whole form with the backing track
   (the lead plays the head). The weekly Full run shows the same chart and replaces the Play-through that day.
 
+Sound and time, reworked on 1 December 2026 (`scaleSet` in core.js):
+
+- Still one scale per phrase, from its longest chord: major, Mixolydian, Dorian, Locrian or whole-half diminished.
+  Scale only, no arpeggio.
+- Four ways per session, each written ascending then descending inside one octave: "Up and down" and
+  "Chromatic (Barry Harris)" every time, plus two that rotate from thirds, groups of four, fourths and groups
+  of three.
+- Chromatic (Barry Harris), from the exercise sheet David supplied: scale notes on the beats; a whole step is
+  filled with the chromatic note between (sharps going up, flats coming down); a half step goes to the scale
+  note above the upper of the two and comes back (E G F, C D B). It starts one scale degree higher each time
+  the block is played, dropping an octave when the line would run too high.
+- The feel rotates each time the block is played: swung, straight, swung with off-beat accents. On straight
+  days the player's lead plays even eighths.
+- After the block has been rated Easy twice for a phrase (item `sc:<ref>`), the scale switches to its eight-note
+  version: major sixth diminished (Barry Harris) for major chords, dominant bebop for dominant chords, Dorian
+  bebop for m7, minor sixth diminished for m and m6. Locrian and diminished have no eight-note version here.
+
 ## Decisions David has made (keep these)
 
 - Scheduling counts practice days, not calendar days. Skipping a day never marks anything missed; the same

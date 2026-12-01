@@ -115,8 +115,14 @@
     const it = item(b.ref), key = keyFor(b.ref, s), v = view(b.ref, key), slow = Math.round(src.tempo * 0.6 / 5) * 5;
     const where = src.title + ', ' + src.where, o = { key, title: where, tempo: null, hide: false, abcOpts: { labels: true }, bars: v, stage: it.stage };
     if (b.kind === 'scale') {
-      const sc = C.scaleBars(C.mainChord(v)); o.bars = sc.bars; o.abcOpts = {}; o.title = sc.name;
-      o.prompt = 'This is the scale of ' + sc.chord + ', the chord that lasts longest in today\'s phrase. One octave up and down, then the arpeggio. Metronome on 2 and 4, and listen to your sound.';
+      // One scale per phrase, played three ways a session, each up then down. The plain scale becomes its eight-note
+      // bebop or Barry Harris version once the block has been rated Easy twice. The feel rotates with each session played.
+      const times = S.log.filter(e => e.kind === 'scale' && e.ref === b.ref).length, sc = C.scaleSet(C.mainChord(v), item('sc:' + b.ref).ok >= 2, times); // the chromatic exercise starts one degree higher each time
+      const feel = ['Swing the eighths', 'Straight eighths', 'Swing the eighths and accent the off-beats'][times % 3], straight = times % 3 === 1;
+      const rot = sc.ways.slice(2), pick = [sc.ways[0], sc.ways[1], rot[(2 * times) % rot.length], rot[(2 * times + 1) % rot.length]];
+      o.bars = pick[0].bars; o.title = sc.name; o.feel = feel;
+      o.multi = pick.map(w => ({ label: w.label + (w.id === 'step' ? '' : w.id === 'chrom' ? ' · from the ' + (w.from === '1' ? 'root' : w.from) + ', up then down' : ' · up, then down'), bars: w.bars, abc: C.toABC(w.bars, key, { labels: true }), straight }));
+      o.prompt = 'This is the scale of ' + sc.chord + ', the chord that lasts longest in today\'s phrase' + (sc.alt ? ', in its eight-note form: the added note puts the chord tones on the beats' : '') + '. Four ways today, each going up and then coming back down. In the chromatic one the scale notes stay on the beats: a whole step gets the chromatic note in between, and a half step goes to the scale note above and comes back. ' + feel + '. Loop each one with the backing track until it is even in both directions, and listen to your sound.' + (sc.hasAlt && !sc.alt ? ' Rate it Easy twice and the eight-note bebop version takes over.' : '');
     } else if (b.kind === 'head' || b.kind === 'line') {
       const st = it.stage, rec = isLine(b.ref) ? 'the Freight Trane record' : 'the record';
       if (b.pass === 2) o.prompt = 'Review. Play it once from memory before you look, then check it against the notation.';
@@ -175,7 +181,7 @@
   const playTempo = () => TEMPOS.includes(S.settings.playTempo) ? S.settings.playTempo : 80;
   let tracks = [], playing = -1;
   function player(bars, opts) {
-    opts = opts || {}; const i = tracks.push({ bars, rhythm: !!opts.rhythm }) - 1, cur = playTempo(), list = TEMPOS;
+    opts = opts || {}; const i = tracks.push({ bars, rhythm: !!opts.rhythm, straight: !!opts.straight }) - 1, cur = playTempo(), list = TEMPOS;
     return '<div class="pb"><span class="m" data-pmsg></span><button class="pbtn" data-play="' + i + '" aria-label="Play backing track">▶</button><label>♩ = <select data-ptempo aria-label="Backing track tempo">' + list.map(n => '<option' + (n === cur ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>'
       + (opts.rhythm ? '' : '<label><input type="checkbox" data-plead' + (S.settings.playLead ? ' checked' : '') + '> Play lead</label>') + '<label><input type="checkbox" data-pcount' + (S.settings.playCount ? ' checked' : '') + '> Count-in</label></div>';
   }
@@ -188,7 +194,7 @@
     const was = playing, tr = tracks[i]; stopPlay(); if (was === i || !tr || !window.Backing) return;
     const btn = document.querySelector('[data-play="' + i + '"]'), msg = btn.parentNode.querySelector('[data-pmsg]');
     playing = i; btn.textContent = '■'; btn.setAttribute('aria-label', 'Stop backing track'); msg.textContent = 'Loading…';
-    let r = null; try { r = await window.Backing.play(tr.bars, { tempo: playTempo(), lead: !!S.settings.playLead && !tr.rhythm, countIn: !!S.settings.playCount }); } catch (e) { if (playing === i) { stopPlay(); msg.textContent = 'Sound is not available in this browser.'; } return; }
+    let r = null; try { r = await window.Backing.play(tr.bars, { tempo: playTempo(), lead: !!S.settings.playLead && !tr.rhythm, countIn: !!S.settings.playCount, straight: tr.straight }); } catch (e) { if (playing === i) { stopPlay(); msg.textContent = 'Sound is not available in this browser.'; } return; }
     if (playing !== i || !r || !msg.isConnected) return;
     msg.textContent = !r.drums ? 'The drum loop could not be loaded.' : !r.piano ? 'Drums only: the piano sound needs an internet connection.' : !r.lead ? 'The lead sound needs an internet connection.' : '';
   }
@@ -245,9 +251,9 @@
     let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to session">‹ Session</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
     h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
     h += '<span class="k kk k-' + b.kind + '">' + ico(b.kind) + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + '</span><h1>' + esc(info.title) + '</h1>';
-    h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
+    h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
     h += '<p class="prompt">' + esc(info.prompt) + '</p>';
-    const row = m => '<div class="keyrow"><div class="kh"><span class="k">' + esc(m.label) + '</span>' + player(m.bars, { rhythm: m.rhythm }) + '</div><div class="score" data-abc="' + esc(m.abc) + '"></div></div>';
+    const row = m => '<div class="keyrow"><div class="kh"><span class="k">' + esc(m.label) + '</span>' + player(m.bars, { rhythm: m.rhythm, straight: m.straight }) + '</div><div class="score" data-abc="' + esc(m.abc) + '"></div></div>';
     if (info.pre) h += row(info.pre);
     if (info.multi) h += info.multi.map(row).join('');
     else if (info.abc) { const pl = player(info.track || info.bars, { rhythm: info.abcOpts.rhythm && !info.track }); h += info.hide ? '<div class="kh"><button class="btn ghost" data-act="peek">Show notation</button>' + pl + '</div><div id="score" class="score" hidden></div>' : pl + '<div id="score" class="score"></div>'; }
@@ -311,6 +317,7 @@
     const c = S.current, b = c.blocks.find(x => x.id === runId), info = blockInfo(b), tempoEl = $('#tempo');
     b.done = true; b.rating = r; b.snoozed = false;
     S.log.push({ id: uid(), t: now(), s: c.n, kind: b.kind, ref: b.ref, stage: info.stage, key: info.key, tempo: tempoEl && +tempoEl.value ? +tempoEl.value : null, rating: r, min: b.min, keys: b.kind === 'cell' && info.multi ? info.multi.map(m => m.key) : undefined });
+    if (b.kind === 'scale' && r === 'easy') { const sc = item('sc:' + b.ref); sc.ok++; sc.seen = true; sc.upd = now(); }
     if (b.kind === 'walk' && b.pass === 1) { const w = walkItem(b.ref); w.seen = true; w.upd = now(); if (r === 'easy') w.stage = Math.min(4, w.stage + 1); }
     if ((b.kind === 'head' || b.kind === 'line') && !c.blocks.some(x => x !== b && x.done && x.ref === b.ref && x.kind === b.kind)) rate(b.ref, r, c.n);
     save(); stopTimer();
