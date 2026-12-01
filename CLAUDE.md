@@ -31,7 +31,8 @@ Browser data lives per origin and per browser, so localhost:8642 in one browser 
 
 ## How a session works
 
-40 minutes by default, 60 as the full hour (25 and 15 as short days). Blocks, all built from the 4-bar phrase
+Every session is 60 minutes; David removed the length picker on 1 December 2026, so mentions of 40, 25 and
+15 minute sessions further down are history. Blocks, all built from the 4-bar phrase
 in focus: Scales (the scale of the phrase's longest chord; called "Sound and time" until 1 December 2026), Head (six stages: sing with record, slow, at
 tempo, a fourth up, random key, vary it), Cell, Chord tones, Walking, review passes of Head and Walking, Solo
 (head rhythm with free notes, record a take), then a written review note. Every seventh session adds a

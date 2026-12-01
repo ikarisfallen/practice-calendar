@@ -683,11 +683,9 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     else if (r === 'okay') { it.gap = 2; it.due = s + 2; it.ok++; }
     else { it.gap = Math.min(16, Math.max(2, (it.gap || 1) * 2)); it.due = s + it.gap; it.ok++; it.stage = Math.min(maxStage(ref), it.stage + 1); }
   }
+  const LEN = 60; // every practice day is the full hour; there is no length picker
   const PLAN = {
-    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 12], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 10], ['play', 5]],
-    40: [['scale', 6], ['head', 4], ['cell', 5], ['tones', 4], ['walk', 4], ['line', 6], ['head', 3, 2], ['walk', 3, 2], ['solo', 4]],
-    25: [['head', 4], ['cell', 4], ['tones', 3], ['walk', 4], ['line', 4], ['solo', 4]],
-    15: [['head', 4], ['cell', 3], ['walk', 3], ['solo', 3]]
+    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 12], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 10], ['play', 5]]
   };
   function pickRefs(s, reviewOnly) {
     const refs = allPhraseRefs(), seen = refs.filter(r => item(r).seen), byDue = a => a.slice().sort((x, y) => item(x).due - item(y).due || item(x).stage - item(y).stage);
@@ -703,7 +701,7 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     const s = sessionNo(), old = S.current && S.current.n === s ? S.current : null;
     const reviewOnly = old ? old.reviewOnly : (S.lastDone > 0 && now() - S.lastDone >= 7 * DAY);
     const pk = old && old.pk ? old.pk : pickRefs(s, reviewOnly), blocks = [];
-    const useLines = !!S.settings.lines, bonus = useLines ? {} : ({ 40: { head1: 2, cell1: 2, walk1: 1 }, 25: { head1: 2, cell1: 2 } })[len] || {};
+    const useLines = !!S.settings.lines, bonus = {};
     PLAN[len].forEach(([kind, min, pass]) => {
       if (kind === 'line' && !useLines) return;
       if (!pk.focus && !useLines) return;
@@ -723,9 +721,10 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     save();
   }
   function ensureSession() {
-    if (!S.current || S.current.n !== sessionNo()) return buildSession(S.settings.minutes);
+    if (!S.current || S.current.n !== sessionNo()) return buildSession(LEN);
+    if (S.current.len !== LEN) buildSession(LEN); // a session started under an older, shorter length becomes the full hour, keeping what was done
     const c = S.current, stale = (!S.settings.lines && c.blocks.some(b => b.kind === 'line' && !b.done)) || (!c.blocks.length && allPhraseRefs().length);
-    if (stale) { if (!c.blocks.some(b => b.done)) c.pk = null; buildSession(c.len); }
+    if (stale) { if (!c.blocks.some(b => b.done)) c.pk = null; buildSession(LEN); }
   }
 
   /* ---------- block content ---------- */
@@ -890,7 +889,7 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     if (c.reviewOnly) h += '<p class="note">Welcome back. It has been a week or more, so this session is review only. New material starts again next time.</p>';
     if (!Object.keys(S.tunes).length) h += '<div class="card"><h2>No head imported yet</h2><p>' + (S.settings.lines ? 'Today runs on the two Paul Chambers lines. ' : 'Sessions are built from the head you are working on. ') + 'Import a head (a MusicXML file exported from MuseScore) and the head, cell, chord-tone, walking and solo blocks will be built from it.</p><button class="btn ghost" data-tab-go="tunes">Import a head</button></div>';
     if (lastNote) h += '<div class="goal"><span>Last time</span>' + esc(lastNote.note) + '</div>';
-    h += '<div class="chips">' + [15, 25, 40, 60].map(n => '<button class="chip' + (c.len === n ? ' on' : '') + '" data-len="' + n + '">' + n + ' min</button>').join('') + '</div><ol class="blocks">';
+    h += '<ol class="blocks">';
     c.blocks.forEach((b, i) => {
       const info = blockInfo(b); if (!info) return;
       h += '<li class="blk k-' + b.kind + (b.done ? ' done' : '') + (b.snoozed ? ' snz' : '') + '" data-run="' + b.id + '">' + ico(b.kind) + '<div class="bt"><span class="k">' + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + (info.isNew ? ' · new' : '') + '</span><b>' + esc(info.title) + '</b><span class="m">' + (b.kind === 'scale' ? '' : 'Key of ' + info.key + ' · ') + b.min + ' min</span></div><span class="st">' + (b.done ? b.rating : b.snoozed ? 'later' : '›') + '</span></li>';
@@ -1101,7 +1100,6 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     const g = S.settings.gh;
     let h = '<header><h1>Settings</h1></header>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
-    h += '<div class="card"><h2>Session length</h2><div class="chips">' + [15, 25, 40, 60].map(n => '<button class="chip' + (S.settings.minutes === n ? ' on' : '') + '" data-default="' + n + '">' + n + ' min</button>').join('') + '</div><p class="sub">Your usual length. You can still shorten any single day.</p></div>';
     h += '<div class="card"><h2>Extra material</h2><label class="opt"><input type="checkbox" id="optLines"' + (S.settings.lines ? ' checked' : '') + '> Add a Vocabulary block with the Paul Chambers lines from Freight Trane</label><p class="sub">Off by default. Sessions then use only the head you are working on.</p></div>';
     h += '<div class="card"><h2>Sync between devices</h2><p class="sub">Your data is kept in one file in a private GitHub repository. Enter the same details on each device. The token is stored on this device only and is never written to the file.</p>';
     h += '<label class="fld">Owner<input id="ghOwner" value="' + esc(g.owner) + '" autocapitalize="off" autocomplete="off"></label><label class="fld">Repository<input id="ghRepo" value="' + esc(g.repo) + '" autocapitalize="off" autocomplete="off"></label><label class="fld">File<input id="ghPath" value="' + esc(g.path) + '" autocapitalize="off"></label><label class="fld">Access token<input id="ghToken" type="password" value="' + esc(g.token) + '" autocomplete="off"></label>';
@@ -1154,10 +1152,8 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     if (d.cal != null) { const n = +d.cal; calWeek = n ? new Date(calWeek.getFullYear(), calWeek.getMonth(), calWeek.getDate() + 7 * n) : weekStart(new Date()); if (!n) calSel = dayKey(now()); return render(); }
     if (d.day) { calSel = d.day; return render(); }
     if (d.deltake) { if (confirm('Delete this recording?')) takeOp('readwrite', st => st.delete(d.deltake)).then(fillTakes); return; }
-    if (d.len) { buildSession(+d.len); return render(); }
     if (d.run) { runId = d.run; render(); return window.scrollTo(0, 0); }
     if (d.rate) return finishBlock(d.rate);
-    if (d.default) { S.settings.minutes = +d.default; if (S.current && !S.current.blocks.some(b => b.done)) S.current = null; save(); return render(); }
     if (d.active) { S.settings.activeTune = d.active; if (S.current && !S.current.blocks.some(b => b.done)) S.current = null; save(); return render(); }
     if (d.show) { shown = shown === d.show ? null : d.show; return render(); }
     if (d.del) { if (confirm('Remove this tune and its phrases from your practice?')) { S.gone.push(d.del); delete S.tunes[d.del]; if (S.settings.activeTune === d.del) S.settings.activeTune = Object.keys(S.tunes)[0] || null; S.current = null; save(); render(); } return; }
@@ -1185,7 +1181,7 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     if (d.pcount != null) return playSetting('playCount', t.checked);
     if (t.id === 'imp' && t.files[0]) return importFile(t.files[0]);
     if (t.id === 'restore' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { S = merge(S, JSON.parse(fr.result)); save(); flash = 'Backup restored and merged.'; } catch (x) { flash = 'That file is not a backup from this app.'; } render(); }; return fr.readAsText(t.files[0]); }
-    if (t.id === 'optLines') { S.settings.lines = t.checked; if (S.current) { if (!S.current.blocks.some(b => b.done)) S.current.pk = null; buildSession(S.current.len); } save(); return render(); }
+    if (t.id === 'optLines') { S.settings.lines = t.checked; if (S.current) { if (!S.current.blocks.some(b => b.done)) S.current.pk = null; buildSession(LEN); } save(); return render(); }
     if (t.id === 'note' && S.current) { S.current.note = t.value; return save(); }
     if (d.tkey) { S.tunes[d.tkey].key = t.value; S.tunes[d.tkey].upd = now(); save(); return render(); }
     if (d.ttempo) { S.tunes[d.ttempo].tempo = Math.max(40, Math.min(400, +t.value || 160)); S.tunes[d.ttempo].upd = now(); return save(); }
