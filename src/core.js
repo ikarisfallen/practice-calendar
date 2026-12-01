@@ -112,7 +112,8 @@
       bars.push({ notes, chords, solo: barSolo });
     }
     if (!bars.some(b => b.notes.some(n => n.p))) throw new Error('No notes found in the first part.');
-    return { title: title || 'Untitled', key: keyByFifths(fifths).name, bars };
+    const subC = kids(root, 'credit').find(c => txt(c, 'credit-type') === 'subtitle');
+    return { title: title || 'Untitled', sub: (subC && txt(subC, 'credit-words')) || '', key: keyByFifths(fifths).name, bars };
   }
 
   // Build a self-contained passage (bars with chords attached to notes) from tune bars [from,to)

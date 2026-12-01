@@ -108,6 +108,10 @@
   const ico = k => '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON[k] || '') + '</svg></span>';
   // Walking has its own four stages per phrase. Rating the first Walking pass Easy moves it on; it never affects scheduling.
   const walkItem = ref => item('wk:' + ref);
+  // A transcribed bassline attached to a tune (tune.bass). Each chorus is the tune's length; phrase i of chorus c starts at bar c * length + i * 4.
+  const bassOf = ref => isLine(ref) ? null : (S.tunes[ref.split(':')[1]] || {}).bass || null;
+  const bassChoruses = t => Math.max(1, Math.floor(t.bass.bars.length / t.bars.length));
+  function bassBars(ref, key, fromPh, toPh, chorus) { const t = S.tunes[ref.split(':')[1]], off = chorus * t.bars.length; return C.addDegrees(C.inKey(C.passage({ bars: t.bass.bars }, off + fromPh * 4, Math.min(off + toPh * 4 + 4, off + t.bars.length, t.bass.bars.length)), t.key, key, 40, 64, 50)); }
   const CHECKS = ' Three checks as you play: is it clear, am I repeating myself, does each bar lead into the next?';
   const fullForm = ref => isLine(ref) ? source(ref).bars : C.passage(S.tunes[ref.split(':')[1]], 0, S.tunes[ref.split(':')[1]].bars.length);
   function blockInfo(b) {
@@ -141,6 +145,23 @@
       } else o.prompt = 'This phrase is too sparse to cut a gesture from. Pick any five notes in a row and loop them.';
     } else if (b.kind === 'tones') {
       o.bars = C.chordToneLine(v); o.prompt = 'Chord tones through these bars. Each chord starts on the note the ' + (isLine(b.ref) ? 'line' : 'head') + ' lands on there, then runs through the arpeggio.';
+    } else if (b.kind === 'walk' && bassOf(b.ref)) {
+      // A transcribed bassline is attached to this tune: learn it four bars at a time, by ear first.
+      const t = S.tunes[b.ref.split(':')[1]], w = walkItem(b.ref), i = +b.ref.split(':')[2], nCh = bassChoruses(t), ch = Math.min(w.ch || 0, nCh - 1), who = t.bass.by || 'the bassist';
+      o.key = src.key; o.by = who + (nCh > 1 ? ' · chorus ' + (ch + 1) + ' of ' + nCh : '');
+      if (b.pass === 2) { // review: join this phrase to the ones before it that have been learned, up to 16 bars
+        let from = i; while (from > 0 && i - from < 3 && walkItem('ph:' + t.id + ':' + (from - 1)).seen) from--;
+        o.bars = bassBars(b.ref, src.key, from, i, ch); o.title = src.title + ', bars ' + (from * 4 + 1) + '–' + Math.min(i * 4 + 4, t.bars.length);
+        o.prompt = 'Review. Play ' + who + '\'s line through these bars from the transcription' + (from < i ? ', joining the pieces you have learned without stopping' : '') + '. Then play them along with the recording.';
+      } else {
+        const ws = w.stage; o.bars = bassBars(b.ref, src.key, i, i, ch); o.stage = ws; o.wstage = ws; o.hide = false; // basslines are always learned from the transcription, never by ear: old recordings are too unclear
+        o.prompt = ['',
+          'Read ' + who + '\'s line slowly from the transcription. Look at the degree under each note: what does he play on beat 1 of each chord, and how does he get to the next one?',
+          'Play the line with the backing track, reading it, and bring the tempo up until it is steady.',
+          'Play the line along with the recording, reading it. Loop these bars on the record and lock in with his time and feel.',
+          'Your own line over the same bars. Keep his note on beat 1 of each chord and find your own way between them. His line stays in front of you to compare.' + CHECKS][ws]
+          + (ws < 4 ? ' Rate it Easy when it plays itself, and the next stage comes up next time.' : ch < nCh - 1 ? ' Rate it Easy and chorus ' + (ch + 2) + ' of these bars comes next.' : '');
+      }
     } else if (b.kind === 'walk') {
       const ws = b.pass === 2 ? 0 : walkItem(b.ref).stage, approach = 'Beat 1 of every chord is the note the ' + (isLine(b.ref) ? 'line' : 'head') + ' plays there, and the last beat approaches the next one by half step.';
       o.bars = ws === 1 ? C.arpLine(v) : ws === 2 ? C.arpLine(v, true) : C.walkingLine(v); o.hide = ws === 4; if (ws) { o.stage = ws; o.wstage = ws; }
@@ -154,8 +175,8 @@
       o.bars = C.rhythmOnly(v); o.abcOpts = { rhythm: true };
       o.prompt = 'Keep this rhythm exactly and choose your own notes from the chord tones. Then play freely over the same bars and drop today\'s cell in once. Record a take and listen back before you rate it.';
       if (b.min >= 8) { // long sessions build the solo out of the bass line first
-        const wl = C.walkingLine(v), gl = C.guideLine(v);
-        o.multi = [{ label: '1 · Play the walking line, then leave notes out until there is space', bars: wl, abc: C.toABC(wl, key, { labels: true }) },
+        const bs = bassOf(b.ref), pi = +b.ref.split(':')[2], wl = bs ? bassBars(b.ref, key, pi, pi, Math.min(walkItem(b.ref).ch || 0, bassChoruses(S.tunes[b.ref.split(':')[1]]) - 1)) : C.walkingLine(v), gl = C.guideLine(v);
+        o.multi = [{ label: '1 · Play ' + (bs ? (bs.by || 'the bassist') + '\'s line' : 'the walking line') + ', then leave notes out until there is space', bars: wl, abc: C.toABC(wl, key, { labels: true }) },
           { label: '2 · Thirds and sevenths: play them, then join them up with a few notes of your own', bars: gl, abc: C.toABC(gl, key, { labels: true }) },
           { label: '3 · The head\'s rhythm with your own notes', bars: o.bars, abc: C.toABC(o.bars, key, { rhythm: true }), rhythm: true }];
         o.prompt = 'Build the solo out of the bass line. Work down the three steps with the backing track, then play freely over the same bars and drop today\'s cell in once. Record a take and listen back before you rate it.';
@@ -251,7 +272,7 @@
     let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to session">‹ Session</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
     h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
     h += '<span class="k kk k-' + b.kind + '">' + ico(b.kind) + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + '</span><h1>' + esc(info.title) + '</h1>';
-    h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
+    h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (info.by ? '<span class="chip">' + esc(info.by) + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
     h += '<p class="prompt">' + esc(info.prompt) + '</p>';
     const row = m => '<div class="keyrow"><div class="kh"><span class="k">' + esc(m.label) + '</span>' + player(m.bars, { rhythm: m.rhythm, straight: m.straight }) + '</div><div class="score" data-abc="' + esc(m.abc) + '"></div></div>';
     if (info.pre) h += row(info.pre);
@@ -318,7 +339,7 @@
     b.done = true; b.rating = r; b.snoozed = false;
     S.log.push({ id: uid(), t: now(), s: c.n, kind: b.kind, ref: b.ref, stage: info.stage, key: info.key, tempo: tempoEl && +tempoEl.value ? +tempoEl.value : null, rating: r, min: b.min, keys: b.kind === 'cell' && info.multi ? info.multi.map(m => m.key) : undefined });
     if (b.kind === 'scale' && r === 'easy') { const sc = item('sc:' + b.ref); sc.ok++; sc.seen = true; sc.upd = now(); }
-    if (b.kind === 'walk' && b.pass === 1) { const w = walkItem(b.ref); w.seen = true; w.upd = now(); if (r === 'easy') w.stage = Math.min(4, w.stage + 1); }
+    if (b.kind === 'walk' && b.pass === 1) { const w = walkItem(b.ref); w.seen = true; w.upd = now(); if (r === 'easy') { if (bassOf(b.ref) && w.stage >= 4 && (w.ch || 0) < bassChoruses(S.tunes[b.ref.split(':')[1]]) - 1) { w.ch = (w.ch || 0) + 1; w.stage = 1; } else w.stage = Math.min(4, w.stage + 1); } }
     if ((b.kind === 'head' || b.kind === 'line') && !c.blocks.some(x => x !== b && x.done && x.ref === b.ref && x.kind === b.kind)) rate(b.ref, r, c.n);
     save(); stopTimer();
     const next = c.blocks.find(x => !x.done && !x.snoozed); runId = next ? next.id : null; render(); window.scrollTo(0, 0);
@@ -364,7 +385,7 @@
   function tunesView() {
     let h = '<header><h1>Tunes</h1><p class="sub">Heads come from your own MusicXML files and stay in your data.</p></header>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
-    h += '<label class="btn big file">Import a head (MusicXML)<input type="file" id="imp" accept=".musicxml,.xml,application/xml,text/xml"></label>';
+    h += '<label class="btn big file">Import a head or a bassline (MusicXML)<input type="file" id="imp" accept=".musicxml,.xml,application/xml,text/xml"></label>';
     tuneList().forEach(t => {
       h += '<div class="card"><div class="tt"><h2>' + esc(t.title) + '</h2>' + (S.settings.activeTune === t.id ? '<span class="chip on">Current</span>' : '<button class="chip" data-active="' + t.id + '">Make current</button>') + '</div>';
       h += '<div class="row2"><label>Key <select data-tkey="' + t.id + '">' + C.KEYS.map(k => '<option' + (k.name === t.key ? ' selected' : '') + '>' + k.name + '</option>').join('') + '</select></label><label>Tempo <input type="number" inputmode="numeric" data-ttempo="' + t.id + '" value="' + (t.tempo || 160) + '" min="40" max="400"></label></div><ul class="phr">';
@@ -373,7 +394,7 @@
         h += '<li><label><input type="checkbox" data-phr="' + ref + '"' + (on ? ' checked' : '') + '> Bars ' + (i * 4 + 1) + '–' + Math.min(i * 4 + 4, t.bars.length) + (solo ? ' <em>solo</em>' : '') + '</label><span class="m">' + (it.seen ? 'stage ' + it.stage : on ? 'not started' : 'off') + '</span><button class="lnk" data-show="' + ref + '">View</button></li>';
         if (shown === ref) { const pv = view(ref, t.key); h += '<li class="pv">' + player(pv) + '<div class="score" data-prev="' + esc(C.toABC(pv, t.key, { labels: true })) + '"></div></li>'; }
       }
-      h += '</ul><button class="lnk danger" data-del="' + t.id + '">Remove this tune</button></div>';
+      h += '</ul>' + (t.bass ? '<p class="sub">Bassline: ' + esc(t.bass.by || t.bass.title) + ', ' + bassChoruses(t) + (bassChoruses(t) === 1 ? ' chorus' : ' choruses') + '. The Walking block teaches it four bars at a time.</p>' : '') + '<button class="lnk danger" data-del="' + t.id + '">Remove this tune</button></div>';
     });
     const have = Object.values(S.tunes).map(t => t.title.toLowerCase());
     h += '<div class="card"><h2>Suggested order</h2><ol class="sug">' + ['Blues for Alice', "Billie's Bounce", "Now's the Time", 'Au Privave', "Relaxin' at Camarillo", 'Oleo', 'Anthropology', 'Moose the Mooche', 'Scrapple from the Apple', 'Ornithology', 'Yardbird Suite', "Groovin' High", 'Hot House', 'Donna Lee', 'Confirmation'].map(n => '<li' + (have.includes(n.toLowerCase()) ? ' class="got"' : '') + '>' + n + '</li>').join('') + '</ol></div>';
@@ -384,7 +405,14 @@
     try {
       const doc = new DOMParser().parseFromString(text, 'application/xml');
       if (doc.getElementsByTagName('parsererror').length) throw new Error('This file could not be read as XML. Export uncompressed MusicXML (.musicxml) from MuseScore.');
-      const t = C.importXML(doc), dup = Object.values(S.tunes).find(x => x.title.toLowerCase() === t.title.toLowerCase());
+      const t = C.importXML(doc);
+      if (/bass\s*line/i.test(t.title)) { // a transcribed bassline belongs to the tune whose name its title starts with
+        const tune = Object.values(S.tunes).filter(x => t.title.toLowerCase().startsWith(x.title.toLowerCase())).sort((a, b) => b.title.length - a.title.length)[0];
+        if (!tune) throw new Error('This is a bassline, but no tune matches its title. Import the head first, and start the bassline\'s title with the tune\'s name.');
+        tune.bass = { title: t.title, by: (t.sub || '').split(' - ')[0].trim(), bars: t.bars }; tune.upd = now(); save();
+        flash = 'Attached ' + (tune.bass.by ? tune.bass.by + '\'s ' : 'the ') + 'bassline to ' + tune.title + ': ' + t.bars.length + ' bars, ' + bassChoruses(tune) + (bassChoruses(tune) === 1 ? ' chorus.' : ' choruses.'); return true;
+      }
+      const dup = Object.values(S.tunes).find(x => x.title.toLowerCase() === t.title.toLowerCase());
       const id = dup ? dup.id : 't' + hash(t.title.toLowerCase()).toString(36); S.gone = S.gone.filter(g => g !== id); S.tunes[id] = Object.assign({ id, added: now(), tempo: 160, phr: {} }, dup || {}, { title: t.title, key: dup ? dup.key : t.key, bars: t.bars, upd: now() });
       if (!S.settings.activeTune) S.settings.activeTune = id;
       if (!S.current || !S.current.blocks.some(b => b.done)) S.current = null;

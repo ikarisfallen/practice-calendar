@@ -70,6 +70,22 @@ The Scales block (formerly "Sound and time"), reworked on 1 December 2026 (`scal
   version: major sixth diminished (Barry Harris) for major chords, dominant bebop for dominant chords, Dorian
   bebop for m7, minor sixth diminished for m and m6. Locrian and diminished have no eight-note version here.
 
+Walking from a transcribed bassline, added on 1 December 2026:
+
+- David would rather learn real basslines than generated ones. A MusicXML file whose title contains "bassline" is
+  attached to the tune whose name its title starts with (`tune.bass`: title, player from the subtitle, bars). It
+  goes in `heads/` and `heads/index.json` after the head, or through the Import button.
+- `heads/Yardbird_Suite_RedMitchell_Bassline.musicxml` is Red Mitchell on Yardbird Suite: 128 bars, four choruses.
+- When a tune has a bassline, the Walking block teaches it in the same four bars as the head phrase, always in
+  the home key. Stages (still `wk:<ref>`, Easy moves on): 1 slowly while reading, 2 with the backing
+  track up to tempo, 3 along with the recording, 4 your own line keeping his beat-1 notes. The transcription
+  is always visible: David does not learn basslines by ear, because old recordings are too unclear to hear
+  the bass, but he does want to be nudged to play along with the record. After stage 4 the next chorus of the same bars
+  starts at stage 1 (`ch` on the item).
+- The Walking review pass joins the phrase to the learned phrases before it, up to 16 bars. The 60-minute Solo
+  block thins out the transcribed line instead of a generated one.
+- Tunes without a bassline, and the Paul Chambers lines, keep the generated four stages described above.
+
 ## Decisions David has made (keep these)
 
 - Scheduling counts practice days, not calendar days. Skipping a day never marks anything missed; the same
