@@ -72,6 +72,9 @@ Added on 30 November 2026 after reading what Janek Gwizdala, Cole Davis and Chri
 - Every score snippet has a small player at its top right corner: play button, tempo picker (only 80, 100, 120
   and 180, the tempos the drum loops were recorded at; default 80) and "Play lead" and "Count-in" checkboxes, both off by default. The snippet loops until play is clicked
   again; the count-in, when on, is one bar of clicks before the first pass. These choices are remembered on the device and are not synced.
+- On a block screen the timer sits at the top and stays pinned there while scrolling. While it runs the app
+  holds a screen wake lock so the phone does not sleep (https only; the request is refused in the desktop
+  app's browser pane, so this has only been checked as far as "the request is made").
 - Sync design: one JSON file in a private GitHub repo through the contents API, token stored on the device only.
   Recordings stay on the device that made them.
 

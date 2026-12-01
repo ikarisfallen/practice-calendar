@@ -243,27 +243,36 @@
     const c = S.current, b = c.blocks.find(x => x.id === runId), info = blockInfo(b), idx = c.blocks.indexOf(b) + 1;
     const canSwap = (b.kind === 'head' && allPhraseRefs().filter(r => item(r).seen || r === c.pk.focus).length > 1) || b.kind === 'line';
     let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to session">‹ Session</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
+    h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
     h += '<span class="k kk k-' + b.kind + '">' + ico(b.kind) + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + '</span><h1>' + esc(info.title) + '</h1>';
     h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
     h += '<p class="prompt">' + esc(info.prompt) + '</p>';
     const row = m => '<div class="keyrow"><div class="kh"><span class="k">' + esc(m.label) + '</span>' + player(m.bars, { rhythm: m.rhythm }) + '</div><div class="score" data-abc="' + esc(m.abc) + '"></div></div>';
     if (info.pre) h += row(info.pre);
     if (info.multi) h += info.multi.map(row).join('');
-    else if (info.abc) h += player(info.track || info.bars, { rhythm: info.abcOpts.rhythm && !info.track }) +(info.hide ? '<button class="btn ghost" data-act="peek">Show notation</button><div id="score" class="score" hidden></div>' : '<div id="score" class="score"></div>');
-    h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
+    else if (info.abc) { const pl = player(info.track || info.bars, { rhythm: info.abcOpts.rhythm && !info.track }); h += info.hide ? '<div class="kh"><button class="btn ghost" data-act="peek">Show notation</button>' + pl + '</div><div id="score" class="score" hidden></div>' : pl + '<div id="score" class="score"></div>'; }
     if (b.kind === 'solo' || b.kind === 'run' || b.kind === 'play') h += '<div class="rec"><button class="btn ghost" data-act="rec" id="recBtn">Record a take</button><div id="recOut"></div></div>';
     if (b.kind === 'head' || b.kind === 'line') h += '<label class="row">Tempo you reached <input id="tempo" type="number" inputmode="numeric" min="30" max="400" value="' + (info.tempo || '') + '"></label>';
     h += '<p class="sub">How did it go?</p><div class="rate"><button data-rate="hard" class="hard">Hard</button><button data-rate="okay" class="okay">Okay</button><button data-rate="easy" class="easy">Easy</button></div>';
     h += '<div class="minor"><button data-act="snooze">Not today</button>' + (canSwap ? '<button data-act="swap">Swap for another</button>' : '') + '</div></div>';
     return h;
   }
-  function drawRun(info) { document.querySelectorAll('.run [data-abc]').forEach(el => draw(el, el.dataset.abc)); if (!info.multi) draw($('#score'), info.abc); }
+  function drawRun(info) { document.querySelectorAll('.run [data-abc]').forEach(el => draw(el, el.dataset.abc)); const sc = $('#score'); if (!info.multi && sc && !sc.hidden) draw(sc, info.abc); } // a hidden score is drawn only when "Show notation" is pressed
   function afterRun() { const b = S.current.blocks.find(x => x.id === runId), info = blockInfo(b); drawRun(info); T = { left: b.min * 60, running: false, last: 0 }; }
   const clock = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');
-  function stopTimer() { if (timer) clearInterval(timer); timer = null; T.running = false; }
+  // Keep the screen on while the timer runs (Screen Wake Lock; needs https and a browser that supports it).
+  let wake = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !wake && navigator.wakeLock && document.visibilityState === 'visible') { const w = await navigator.wakeLock.request('screen'); if (!T.running) { w.release(); return; } wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); }
+      else if (!on && wake) { const w = wake; wake = null; await w.release(); }
+    } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', () => { if (T.running) keepAwake(true); }); // the lock is dropped whenever the page is hidden
+  function stopTimer() { if (timer) clearInterval(timer); timer = null; T.running = false; keepAwake(false); }
   function toggleTimer() {
     if (T.running) { stopTimer(); $('#tbtn').textContent = 'Resume'; return; }
-    T.running = true; T.last = now(); $('#tbtn').textContent = 'Pause';
+    T.running = true; T.last = now(); $('#tbtn').textContent = 'Pause'; keepAwake(true);
     timer = setInterval(() => {
       const t = now(); T.left -= (t - T.last) / 1000; T.last = t; const el = $('#clock'); if (!el) return stopTimer();
       el.textContent = clock(T.left);
