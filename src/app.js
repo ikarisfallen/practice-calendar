@@ -259,16 +259,22 @@
     flash = '';
   }
 
+  // A lesson is one full pass through the plan and can take more than one day. Says when its first block was played.
+  function began(c) {
+    const first = S.log.filter(e => e.s === c.n).reduce((a, e) => Math.min(a, e.t), Infinity); if (first === Infinity) return '';
+    const mid = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }, days = Math.round((mid(now()) - mid(first)) / DAY);
+    return ' · started ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago');
+  }
   function todayView() {
     ensureSession(); const c = S.current, done = c.blocks.filter(b => b.done).length, todo = c.blocks.filter(b => !b.done && !b.snoozed);
     const lastNote = S.sessions.slice().reverse().find(x => x.note);
     const mins = c.blocks.filter(b => !b.snoozed).reduce((a, b) => a + b.min, 0) + 2;
-    let h = '<header><h1>Session ' + c.n + '</h1><p class="sub">' + mins + ' minutes · ' + c.blocks.length + ' blocks</p></header>';
+    let h = '<header><h1>Lesson ' + c.n + '</h1><p class="sub">' + mins + ' minutes · ' + (done ? done + ' of ' + c.blocks.length + ' blocks done' : c.blocks.length + ' blocks') + began(c) + '</p></header>';
     if (mem) h += '<p class="warn">This browser is not saving data. Open the app from its own address, not a preview, to keep your progress.</p>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
-    if (c.skipped === dayKey(now()) && !done) return h + '<div class="card"><h2>Skipped for today</h2><p>Nothing was missed. Session ' + c.n + ' will be here next time, unchanged.</p><button class="btn" data-act="unskip">Practice anyway</button></div>';
-    if (c.reviewOnly) h += '<p class="note">Welcome back. It has been a week or more, so this session is review only. New material starts again next time.</p>';
-    if (!Object.keys(S.tunes).length) h += '<div class="card"><h2>No head imported yet</h2><p>' + (S.settings.lines ? 'Today runs on the two Paul Chambers lines. ' : 'Sessions are built from the head you are working on. ') + 'Import a head (a MusicXML file exported from MuseScore) and the head, cell, chord-tone, walking and solo blocks will be built from it.</p><button class="btn ghost" data-tab-go="tunes">Import a head</button></div>';
+    if (c.skipped === dayKey(now()) && !done) return h + '<div class="card"><h2>Skipped for today</h2><p>Nothing was missed. Lesson ' + c.n + ' will be here next time, unchanged.</p><button class="btn" data-act="unskip">Practice anyway</button></div>';
+    if (c.reviewOnly) h += '<p class="note">Welcome back. It has been a week or more, so this lesson is review only. New material starts again next time.</p>';
+    if (!Object.keys(S.tunes).length) h += '<div class="card"><h2>No head imported yet</h2><p>' + (S.settings.lines ? 'Today runs on the two Paul Chambers lines. ' : 'Lessons are built from the head you are working on. ') + 'Import a head (a MusicXML file exported from MuseScore) and the head, cell, chord-tone, walking and solo blocks will be built from it.</p><button class="btn ghost" data-tab-go="tunes">Import a head</button></div>';
     if (lastNote) h += '<div class="goal"><span>Last time</span>' + esc(lastNote.note) + '</div>';
     h += '<ol class="blocks">';
     c.blocks.forEach((b, i) => {
@@ -278,7 +284,7 @@
     h += '</ol>';
     if (!c.blocks.length) return h;
     if (todo.length) h += '<button class="btn big" data-run="' + todo[0].id + '">' + (done ? 'Continue' : 'Start') + '</button>';
-    if (done) h += '<div class="card"><h2>Review</h2><p>Name one concrete thing that got better today. It becomes the reminder at the top of your next session.</p><textarea id="note" rows="3" placeholder="e.g. Bars 3–4 now land on the E without looking">' + esc(c.note) + '</textarea><button class="btn big" data-act="finish">Finish session</button>' + (todo.length ? '<p class="sub">Blocks you have not played stay in the queue.</p>' : '') + '</div>';
+    if (done) h += '<div class="card"><h2>Review</h2><p>Name one concrete thing that got better today. It becomes the reminder at the top of your next lesson.</p><textarea id="note" rows="3" placeholder="e.g. Bars 3–4 now land on the E without looking">' + esc(c.note) + '</textarea><button class="btn big" data-act="finish">Finish lesson</button>' + (todo.length ? '<p class="sub">Blocks you have not played stay in the queue.</p>' : '') + '</div>';
     else h += '<button class="btn ghost" data-act="skip">Skip today</button>';
     return h;
   }
@@ -286,7 +292,7 @@
   function runView() {
     const c = S.current, b = c.blocks.find(x => x.id === runId), info = blockInfo(b), idx = c.blocks.indexOf(b) + 1;
     const canSwap = (b.kind === 'head' && allPhraseRefs().filter(r => item(r).seen || r === c.pk.focus).length > 1) || b.kind === 'line';
-    let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to session">‹ Session</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
+    let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to lesson">‹ Lesson</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
     h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
     h += '<span class="k kk k-' + b.kind + '">' + ico(b.kind) + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + '</span><h1>' + esc(info.title) + '</h1>';
     h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (info.by ? '<span class="chip">' + esc(info.by) + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
@@ -349,7 +355,7 @@
     try { list = (await takeOp('readonly', st => st.getAll())) || []; } catch (e) { el.innerHTML = '<p class="sub">Recordings are not available in this browser.</p>'; return; }
     if (!$('#takes')) return;
     if (!list.length) { el.innerHTML = '<p class="sub">Your weekly full-run takes, and any solo takes you keep, collect here. They stay on the device that recorded them.</p>'; return; }
-    el.innerHTML = list.sort((a, b) => b.t - a.t).map(k => '<div class="tk"><span class="m">' + fmtDate(k.t) + ' · session ' + k.s + '</span><b>' + esc(k.label) + '</b><audio controls preload="none" src="' + URL.createObjectURL(k.blob) + '"></audio><button class="lnk danger" data-deltake="' + k.id + '">Delete</button></div>').join('');
+    el.innerHTML = list.sort((a, b) => b.t - a.t).map(k => '<div class="tk"><span class="m">' + fmtDate(k.t) + ' · lesson ' + k.s + '</span><b>' + esc(k.label) + '</b><audio controls preload="none" src="' + URL.createObjectURL(k.blob) + '"></audio><button class="lnk danger" data-deltake="' + k.id + '">Delete</button></div>').join('');
   }
   function finishBlock(r) {
     const c = S.current, b = c.blocks.find(x => x.id === runId), info = blockInfo(b), tempoEl = $('#tempo');
@@ -364,7 +370,7 @@
   function finishSession() {
     const c = S.current, done = c.blocks.filter(b => b.done);
     S.sessions.push({ id: uid(), t: now(), n: c.n, len: c.len, min: done.reduce((a, b) => a + b.min, 0) + 2, note: ($('#note') ? $('#note').value : c.note).trim() });
-    S.lastDone = now(); S.current = null; save(); flash = 'Session ' + c.n + ' logged.'; tab = 'cal'; calSel = dayKey(now()); calWeek = null; render(); sync(true);
+    S.lastDone = now(); S.current = null; save(); flash = 'Lesson ' + c.n + ' logged.'; tab = 'cal'; calSel = dayKey(now()); calWeek = null; render(); sync(true);
   }
 
   let calWeek = null, calSel = null;
@@ -375,7 +381,7 @@
     S.sessions.forEach(x => { (by[dayKey(x.t)] = by[dayKey(x.t)] || []).push(x); });
     S.log.forEach(e => { (logBy[dayKey(e.t)] = logBy[dayKey(e.t)] || []).push(e); });
     const inWeek = S.sessions.filter(x => keys.includes(dayKey(x.t))), sameYear = days[0].getFullYear() === days[6].getFullYear();
-    let h = '<header><h1>' + days[0].toLocaleDateString(undefined, Object.assign({ month: 'short', day: 'numeric' }, sameYear ? {} : { year: 'numeric' })) + ' – ' + days[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + '</h1><p class="sub">' + inWeek.length + (inWeek.length === 1 ? ' session' : ' sessions') + ' · ' + inWeek.reduce((a, x) => a + x.min, 0) + ' minutes this week</p></header>';
+    let h = '<header><h1>' + days[0].toLocaleDateString(undefined, Object.assign({ month: 'short', day: 'numeric' }, sameYear ? {} : { year: 'numeric' })) + ' – ' + days[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + '</h1><p class="sub">' + inWeek.length + (inWeek.length === 1 ? ' lesson' : ' lessons') + ' · ' + inWeek.reduce((a, x) => a + x.min, 0) + ' minutes this week</p></header>';
     if (mem) h += '<p class="warn">This browser is not saving data. Open the app from its own address, not a preview, to keep your progress.</p>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
     h += '<div class="calnav"><button class="chip" data-cal="-1" aria-label="Previous week">‹</button><button class="chip" data-cal="0">This week</button><button class="chip" data-cal="1" aria-label="Next week">›</button></div><div class="week">';
@@ -385,14 +391,14 @@
     });
     h += '</div><p class="kleg">' + Object.keys(KIND).filter(k => k !== 'line' || S.settings.lines || S.log.some(e => e.kind === 'line')).map(k => '<span class="k-' + k + '">' + ico(k) + KIND[k] + '</span>').join('') + '</p>';
     ensureSession(); const c = S.current, done = c.blocks.filter(b => b.done).length, mins = c.blocks.filter(b => !b.snoozed).reduce((a, b) => a + b.min, 0) + 2;
-    if (!c.blocks.length) h += '<div class="card next"><div><span class="k">Up next</span><b>Import a head</b><span class="m">Sessions are built from the head you are working on.</span></div><button class="btn" data-tab-go="tunes">Tunes</button></div>';
-    else h += '<div class="card next"><div><span class="k">Up next</span><b>Session ' + c.n + '</b><span class="m">' + mins + ' minutes' + (done ? ' · ' + done + ' of ' + c.blocks.length + ' blocks done' : '') + (by[tk] ? ' · you have already practiced today' : '') + '</span></div><button class="btn" data-tab-go="today">' + (done ? 'Continue' : 'Open') + '</button></div>';
+    if (!c.blocks.length) h += '<div class="card next"><div><span class="k">Up next</span><b>Import a head</b><span class="m">Lessons are built from the head you are working on.</span></div><button class="btn" data-tab-go="tunes">Tunes</button></div>';
+    else h += '<div class="card next"><div><span class="k">Up next</span><b>Lesson ' + c.n + '</b><span class="m">' + mins + ' minutes' + (done ? ' · ' + done + ' of ' + c.blocks.length + ' blocks done' : '') + began(c) + (by[tk] ? ' · you have already practiced today' : '') + '</span></div><button class="btn" data-tab-go="today">' + (done ? 'Continue' : 'Open') + '</button></div>';
     const sel = by[calSel] || [], selLog = logBy[calSel] || [], parts = calSel.split('-'), selDate = new Date(+parts[0], +parts[1] - 1, +parts[2]);
     const open = Array.from(new Set(selLog.map(e => e.s))).filter(n => !S.sessions.some(x => x.n === n)).map(n => ({ n, open: true, min: selLog.filter(e => e.s === n).reduce((a, e) => a + (e.min || 0), 0) }));
     h += '<div class="card"><h2>' + selDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</h2>';
     if (!sel.length && !open.length) h += '<p class="sub">' + (calSel === tk ? 'Nothing logged yet today.' : selDate > td ? 'Still ahead.' : 'No practice logged. Nothing was missed; the queue simply waited.') + '</p>';
     sel.concat(open).forEach(x => {
-      h += '<p><b>Session ' + x.n + '</b> <span class="m">' + x.min + ' minutes' + (x.open ? ' so far' : '') + '</span></p><ul class="dl">';
+      h += '<p><b>Lesson ' + x.n + '</b> <span class="m">' + x.min + ' minutes' + (x.open ? ' so far' : '') + '</span></p><ul class="dl">';
       selLog.filter(e => e.s === x.n).forEach(e => { const src = source(e.ref); h += '<li class="k-' + e.kind + '">' + ico(e.kind) + '<span>' + KIND[e.kind] + (src ? ' · ' + esc(src.title + (e.kind === 'run' || e.kind === 'play' ? '' : ', ' + src.where)) : '') + (e.kind === 'scale' || e.kind === 'run' || e.kind === 'play' ? '' : ' · ' + e.key) + (e.tempo ? ' · ♩=' + e.tempo : '') + '</span><em class="' + e.rating + '">' + e.rating + '</em></li>'; });
       h += '</ul>' + (x.note ? '<p class="nt">' + esc(x.note) + '</p>' : '');
     });
@@ -461,7 +467,7 @@
     const refs = allPhraseRefs().filter(r => item(r).seen).concat(Object.keys(C.LINES).filter(r => S.settings.lines || item(r).seen));
     let h = '<header><h1>Progress</h1><p class="sub">What you can do now, with no streaks.</p></header>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
-    h += '<div class="tiles"><div><b>' + ses.length + '</b><span>sessions</span></div><div><b>' + total + '</b><span>minutes</span></div><div><b>' + refs.filter(r => item(r).stage >= 3 && !isLine(r)).length + '</b><span>phrases at tempo</span></div><div><b>' + new Set([].concat(...L.filter(x => x.rating !== 'hard').map(x => x.keys || [x.key]))).size + '</b><span>keys played</span></div></div>';
+    h += '<div class="tiles"><div><b>' + ses.length + '</b><span>lessons</span></div><div><b>' + total + '</b><span>minutes</span></div><div><b>' + refs.filter(r => item(r).stage >= 3 && !isLine(r)).length + '</b><span>phrases at tempo</span></div><div><b>' + new Set([].concat(...L.filter(x => x.rating !== 'hard').map(x => x.keys || [x.key]))).size + '</b><span>keys played</span></div></div>';
     h += '<div class="card"><h2>Minutes per week</h2><svg class="bars" viewBox="0 0 320 120" role="img" aria-label="Minutes practiced in each of the last eight weeks">' + minW.map((m, i) => { const bh = Math.round(m / maxM * 84); return '<rect x="' + (i * 40 + 6) + '" y="' + (96 - bh) + '" width="28" height="' + Math.max(bh, 1) + '" rx="3"/><text x="' + (i * 40 + 20) + '" y="' + (90 - bh) + '">' + (m || '') + '</text><text class="ax" x="' + (i * 40 + 20) + '" y="112">' + (i === 7 ? 'now' : '-' + (7 - i) + 'w') + '</text>'; }).join('') + '</svg></div>';
     const share = weeks.map(w => { const x = L.filter(e => wk(e.t) === w); return x.length ? ['easy', 'okay', 'hard'].map(r => x.filter(e => e.rating === r).length / x.length) : null; });
     h += '<div class="card"><h2>How it felt, by week</h2><svg class="mix" viewBox="0 0 320 110" role="img" aria-label="Share of easy, okay and hard ratings per week">' + share.map((s, i) => { if (!s) return '<text class="ax" x="' + (i * 40 + 20) + '" y="102">' + (i === 7 ? 'now' : '-' + (7 - i) + 'w') + '</text>'; let y = 6, out = ''; ['easy', 'okay', 'hard'].forEach((r, k) => { const hh = s[k] * 80; out += '<rect class="' + r + '" x="' + (i * 40 + 6) + '" y="' + y + '" width="28" height="' + hh + '"/>'; y += hh; }); return out + '<text class="ax" x="' + (i * 40 + 20) + '" y="102">' + (i === 7 ? 'now' : '-' + (7 - i) + 'w') + '</text>'; }).join('') + '</svg><p class="legend"><i class="easy"></i>Easy <i class="okay"></i>Okay <i class="hard"></i>Hard</p></div>';
@@ -472,8 +478,8 @@
       h += '<div class="pr"><div><b>' + esc(src.title) + '</b> <span class="m">' + esc(src.where) + '</span></div><div class="dots" aria-label="Stage ' + it.stage + ' of ' + maxStage(r) + '">' + Array.from({ length: maxStage(r) }, (_, i) => '<i class="' + (it.seen && i < it.stage ? 'on' : '') + '"></i>').join('') + '<span class="m">' + (it.seen ? 'stage ' + it.stage : 'not started') + (best ? ' · best ♩=' + best : '') + '</span></div>' + spark(mine) + '<div class="keys">' + C.KEYS.map(k => '<span class="' + (keys.has(k.name) ? 'on' : '') + '">' + k.name + '</span>').join('') + '</div></div>';
     });
     h += '</div><div class="card"><h2>Recordings</h2><div id="takes"></div></div><div class="card"><h2>Notes</h2>';
-    const notes = ses.filter(s => s.note).reverse(); if (!notes.length) h += '<p class="sub">Your end-of-session notes will collect here.</p>';
-    notes.slice(0, 30).forEach(s => { h += '<p class="nt"><span>' + fmtDate(s.t) + ' · session ' + s.n + '</span>' + esc(s.note) + '</p>'; });
+    const notes = ses.filter(s => s.note).reverse(); if (!notes.length) h += '<p class="sub">Your end-of-lesson notes will collect here.</p>';
+    notes.slice(0, 30).forEach(s => { h += '<p class="nt"><span>' + fmtDate(s.t) + ' · lesson ' + s.n + '</span>' + esc(s.note) + '</p>'; });
     return h + '</div>';
   }
 
@@ -481,7 +487,7 @@
     const g = S.settings.gh;
     let h = '<header><h1>Settings</h1></header>';
     if (flash) h += '<p class="note">' + esc(flash) + '</p>';
-    h += '<div class="card"><h2>Extra material</h2><label class="opt"><input type="checkbox" id="optLines"' + (S.settings.lines ? ' checked' : '') + '> Add a Vocabulary block with the Paul Chambers lines from Freight Trane</label><p class="sub">Off by default. Sessions then use only the head you are working on.</p></div>';
+    h += '<div class="card"><h2>Extra material</h2><label class="opt"><input type="checkbox" id="optLines"' + (S.settings.lines ? ' checked' : '') + '> Add a Vocabulary block with the Paul Chambers lines from Freight Trane</label><p class="sub">Off by default. Lessons then use only the head you are working on.</p></div>';
     h += '<div class="card"><h2>Sync between devices</h2><p class="sub">Your data is kept in one file in a private GitHub repository. Enter the same details on each device. The token is stored on this device only and is never written to the file.</p>';
     h += '<label class="fld">Owner<input id="ghOwner" value="' + esc(g.owner) + '" autocapitalize="off" autocomplete="off"></label><label class="fld">Repository<input id="ghRepo" value="' + esc(g.repo) + '" autocapitalize="off" autocomplete="off"></label><label class="fld">File<input id="ghPath" value="' + esc(g.path) + '" autocapitalize="off"></label><label class="fld">Access token<input id="ghToken" type="password" value="' + esc(g.token) + '" autocomplete="off"></label>';
     h += '<button class="btn" data-act="sync">Save and sync now</button><p class="sub" id="syncMsg">' + (S.lastSync ? 'Last synced ' + new Date(S.lastSync).toLocaleString() : 'Not synced yet.') + '</p></div>';
@@ -545,7 +551,7 @@
       case 'timer': return toggleTimer();
       case 'rec': return toggleRec();
       case 'keep': return keepTake();
-      case 'snooze': { b.snoozed = true; save(); stopTimer(); const n = c.blocks.find(x => !x.done && !x.snoozed); runId = n ? n.id : null; flash = 'Moved to a later session.'; return render(); }
+      case 'snooze': { b.snoozed = true; save(); stopTimer(); const n = c.blocks.find(x => !x.done && !x.snoozed); runId = n ? n.id : null; flash = 'Moved to a later lesson.'; return render(); }
       case 'swap': { const pool = b.kind === 'line' ? Object.keys(C.LINES) : allPhraseRefs().filter(r => item(r).seen || r === c.pk.focus); b.ref = pool[(pool.indexOf(b.ref) + 1) % pool.length]; save(); stopTimer(); return render(); }
       case 'skip': c.skipped = dayKey(now()); save(); return render();
       case 'unskip': c.skipped = null; save(); return render();

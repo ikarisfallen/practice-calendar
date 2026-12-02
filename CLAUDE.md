@@ -102,6 +102,10 @@ Play-through follows what has been learned (2 December 2026, `learned` and `want
   session waits. After 7 or more days away the next session is review only. At most one new phrase at a time,
   introduced when every seen phrase has been rated okay or easy twice.
 - The calendar is the home screen. Progress is shown without streaks.
+- The app calls one full pass through the plan a "Lesson" (decided 2 December 2026), because a pass can take
+  more than one day. It stays open until Finish lesson is pressed and shows "started yesterday" or "started N
+  days ago" from its first rated block. In the code and in this file it is still a "session" (`S.sessions`,
+  `buildSession`, and so on); only the wording on screen changed.
 - The calendar is a week view: seven day columns (Sunday first), each stacking the blocks practiced that day.
   Every category has its own colour and icon (`ICON` in app.js, `.k-<kind>` colours in the stylesheet), used
   in the week view, the Today block list, the block screen and the day detail. Below 600px wide the columns
