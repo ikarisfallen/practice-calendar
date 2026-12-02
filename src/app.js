@@ -79,13 +79,20 @@
       const prev = old && old.blocks.find(x => x.id === b.id); if (prev) { b.ref = prev.ref; b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; }
       blocks.push(b);
     });
-    if (s % 7 === 0 && len >= 25 && pk.focus && !isLine(pk.focus)) { const pi = blocks.findIndex(x => x.kind === 'play'); if (pi >= 0) blocks.splice(pi, 1); const b = { id: 'run1', kind: 'run', ref: pk.focus, min: 5, pass: 1, done: false, rating: null, snoozed: false }, prev = old && old.blocks.find(x => x.id === 'run1'); if (prev) { b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; } blocks.push(b); }
+    const pl = blocks.findIndex(x => x.kind === 'play');
+    if (pl >= 0 && !wantPlay(blocks[pl].ref)) { // too little learned to play through yet: its minutes go to the Head and Walking blocks
+      const m = blocks[pl].min, h = blocks.find(x => x.id === 'head1'), w = blocks.find(x => x.id === 'walk1'); blocks.splice(pl, 1);
+      if (h && w) { h.min += 2; w.min += m - 2; } else if (h || w) (h || w).min += m;
+    }
+    if (s % 7 === 0 && len >= 25 && pk.focus && !isLine(pk.focus) && learned(pk.focus).whole) { const pi = blocks.findIndex(x => x.kind === 'play'); if (pi >= 0) blocks.splice(pi, 1); const b = { id: 'run1', kind: 'run', ref: pk.focus, min: 5, pass: 1, done: false, rating: null, snoozed: false }, prev = old && old.blocks.find(x => x.id === 'run1'); if (prev) { b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; } blocks.push(b); }
     S.current = { n: s, len, started: old ? old.started : now(), reviewOnly, pk, blocks, note: old ? old.note : '', skipped: old ? old.skipped : null };
     save();
   }
   function ensureSession() {
     if (!S.current || S.current.n !== sessionNo()) return buildSession(LEN);
     if (S.current.len !== LEN) buildSession(LEN); // a session started under an older, shorter length becomes the full hour, keeping what was done
+    const cur = S.current, play = cur.blocks.find(b => b.kind === 'play'), hasRun = cur.blocks.some(b => b.kind === 'run');
+    if ((play && !wantPlay(play.ref)) || (!play && !hasRun && cur.blocks.length && cur.pk && cur.pk.focus && wantPlay(cur.pk.focus))) buildSession(LEN); // the play-through comes and goes with what has been learned
     const c = S.current, stale = (!S.settings.lines && c.blocks.some(b => b.kind === 'line' && !b.done)) || (!c.blocks.length && allPhraseRefs().length);
     if (stale) { if (!c.blocks.some(b => b.done)) c.pk = null; buildSession(LEN); }
   }
@@ -112,6 +119,17 @@
   const bassChoruses = t => Math.max(1, Math.floor(t.bass.bars.length / t.bars.length));
   function bassBars(ref, key, fromPh, toPh, chorus) { const t = S.tunes[ref.split(':')[1]], off = chorus * t.bars.length; return C.addDegrees(C.inKey(C.passage({ bars: t.bass.bars }, off + fromPh * 4, Math.min(off + toPh * 4 + 4, off + t.bars.length, t.bass.bars.length)), t.key, key, 40, 64, 50)); }
   const CHECKS = ' Three checks as you play: is it clear, am I repeating myself, does each bar lead into the next?';
+  // How much of the tune has been practiced: the bars from the top up to the first phrase that has not been started.
+  // Phrases switched off on the Tunes tab do not hold it back.
+  function learned(ref) {
+    if (!ref || isLine(ref)) return { bars: 0, whole: true };
+    const t = S.tunes[ref.split(':')[1]]; if (!t) return { bars: 0, whole: false };
+    const n = phraseCount(t); let k = 0;
+    while (k < n && (!phraseOn(t, k) || item('ph:' + t.id + ':' + k).seen)) k++;
+    return { bars: Math.min(k * 4, t.bars.length), whole: k >= n };
+  }
+  // A play-through needs at least eight learned bars; the whole form only appears once every phrase has been practiced.
+  const wantPlay = ref => isLine(ref) || learned(ref).bars >= 8;
   const fullForm = ref => isLine(ref) ? source(ref).bars : C.passage(S.tunes[ref.split(':')[1]], 0, S.tunes[ref.split(':')[1]].bars.length);
   function blockInfo(b) {
     const s = S.current.n, src = source(b.ref); if (!src) return null;
@@ -182,9 +200,9 @@
       }
     }
     if (b.kind === 'run' || b.kind === 'play') {
-      o.key = src.key; o.track = fullForm(b.ref); o.bars = C.chart(o.track); o.abcOpts = { rhythm: true }; o.hide = false; o.pre = null;
+      const L = learned(b.ref), part = b.kind === 'play' && !L.whole; o.key = src.key; o.track = part ? C.passage(S.tunes[b.ref.split(':')[1]], 0, L.bars) : fullForm(b.ref); o.bars = C.chart(o.track); o.abcOpts = { rhythm: true }; o.hide = false; o.pre = null;
       if (b.kind === 'run') { o.title = src.title + ', full run'; o.prompt = 'Weekly checkpoint. Record one pass with no stops: the head, two walking choruses, then one solo chorus. Listen back before you rate it. The take is kept on this device so you can compare it with earlier ones.'; }
-      else { o.title = src.title + ', whole form'; o.prompt = 'No stopping. Start the backing track, walk the whole form once, then solo over it once. If you get lost, keep the time going and find your way back in.'; }
+      else { o.title = src.title + (part ? ', bars 1–' + L.bars : ', whole form'); o.prompt = 'No stopping. Start the backing track, walk ' + (part ? 'the bars you have learned so far' : 'the whole form') + ' once, then solo over ' + (part ? 'them' : 'it') + ' once. If you get lost, keep the time going and find your way back in.' + (part ? ' This grows as you learn more of the tune, and becomes the whole form once every phrase has been practiced.' : ''); }
     }
     o.abc = o.bars ? C.toABC(o.bars, key, o.abcOpts) : null;
     return o;

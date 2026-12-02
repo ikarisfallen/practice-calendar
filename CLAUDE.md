@@ -87,6 +87,15 @@ Walking from a transcribed bassline, added on 1 December 2026:
   block thins out the transcribed line instead of a generated one.
 - Tunes without a bassline, and the Paul Chambers lines, keep the generated four stages described above.
 
+Play-through follows what has been learned (2 December 2026, `learned` and `wantPlay` in app.js):
+
+- David does not want to be asked to play the whole form before the whole form has been practiced.
+- "Learned" means the bars from the top up to the first phrase whose Head has never been rated; phrases switched
+  off on the Tunes tab do not hold it back.
+- Under 8 learned bars there is no Play-through, and its 5 minutes go to Head (+2) and Walking (+3). From 8 bars
+  it covers "bars 1 to N" and grows; it says "whole form" only when every phrase has been practiced.
+- The weekly Full run also waits until the whole form has been practiced.
+
 ## Decisions David has made (keep these)
 
 - Scheduling counts practice days, not calendar days. Skipping a day never marks anything missed; the same
