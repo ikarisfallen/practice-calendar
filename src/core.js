@@ -245,14 +245,14 @@
     });
   }
   const rootLine = bars => slotLine(bars, s => [[lowRoot(s.ch), s.beats * 2]]);
-  // Third then seventh of each chord (fifth where there is no seventh), each placed close to the note before it.
+  // Third and seventh of each chord alternating in quarter notes (fifth where there is no seventh), placed close to the note before.
   function guideLine(bars) {
     let near = 55;
     return slotLine(bars, s => {
       const ct = chordTones(s.ch), third = place(ct[1], near, 45, 64), sev = place(ct[3] || ct[2], midi(third), 45, 64);
-      if (s.beats < 2) { near = midi(third); return [[third, 2]]; }
-      near = midi(sev); const first = Math.floor(s.beats / 2) * 2;
-      return [[third, first], [sev, s.beats * 2 - first]];
+      const line = []; for (let k = 0; k < s.beats; k++) line.push([k % 2 ? sev : third, 2]); // always quarter notes: 3 7 3 7 (Cole Davis)
+      near = midi(line[line.length - 1][0]);
+      return line;
     });
   }
   // Chord chart: one slash per beat with the chord symbols, for playing through a longer stretch of the form.

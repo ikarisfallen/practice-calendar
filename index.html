@@ -377,14 +377,14 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     });
   }
   const rootLine = bars => slotLine(bars, s => [[lowRoot(s.ch), s.beats * 2]]);
-  // Third then seventh of each chord (fifth where there is no seventh), each placed close to the note before it.
+  // Third and seventh of each chord alternating in quarter notes (fifth where there is no seventh), placed close to the note before.
   function guideLine(bars) {
     let near = 55;
     return slotLine(bars, s => {
       const ct = chordTones(s.ch), third = place(ct[1], near, 45, 64), sev = place(ct[3] || ct[2], midi(third), 45, 64);
-      if (s.beats < 2) { near = midi(third); return [[third, 2]]; }
-      near = midi(sev); const first = Math.floor(s.beats / 2) * 2;
-      return [[third, first], [sev, s.beats * 2 - first]];
+      const line = []; for (let k = 0; k < s.beats; k++) line.push([k % 2 ? sev : third, 2]); // always quarter notes: 3 7 3 7 (Cole Davis)
+      near = midi(line[line.length - 1][0]);
+      return line;
     });
   }
   // Chord chart: one slash per beat with the chord symbols, for playing through a longer stretch of the form.
@@ -683,9 +683,10 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
     else if (r === 'okay') { it.gap = 2; it.due = s + 2; it.ok++; }
     else { it.gap = Math.min(16, Math.max(2, (it.gap || 1) * 2)); it.due = s + it.gap; it.ok++; it.stage = Math.min(maxStage(ref), it.stage + 1); }
   }
+  const PV = 2; // raise this whenever the minutes below change, so a lesson already open picks up the new times
   const LEN = 60; // every practice day is the full hour; there is no length picker
   const PLAN = {
-    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 12], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 10], ['play', 5]]
+    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 8], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 14], ['play', 5]]
   };
   function pickRefs(s, reviewOnly) {
     const refs = allPhraseRefs(), seen = refs.filter(r => item(r).seen), byDue = a => a.slice().sort((x, y) => item(x).due - item(y).due || item(x).stage - item(y).stage);
@@ -717,17 +718,17 @@ ul.dl em{font-style:normal;font-weight:600;text-transform:capitalize}em.hard{col
       blocks.push(b);
     });
     const pl = blocks.findIndex(x => x.kind === 'play');
-    if (pl >= 0 && !wantPlay(blocks[pl].ref)) { // too little learned to play through yet: its minutes go to the Head and Walking blocks
-      const m = blocks[pl].min, h = blocks.find(x => x.id === 'head1'), w = blocks.find(x => x.id === 'walk1'); blocks.splice(pl, 1);
+    if (pl >= 0 && !wantPlay(blocks[pl].ref)) { // too little learned to play through yet: its minutes go to the Head and Solo blocks
+      const m = blocks[pl].min, h = blocks.find(x => x.id === 'head1'), w = blocks.find(x => x.id === 'solo1'); blocks.splice(pl, 1);
       if (h && w) { h.min += 2; w.min += m - 2; } else if (h || w) (h || w).min += m;
     }
     if (s % 7 === 0 && len >= 25 && pk.focus && !isLine(pk.focus) && learned(pk.focus).whole) { const pi = blocks.findIndex(x => x.kind === 'play'); if (pi >= 0) blocks.splice(pi, 1); const b = { id: 'run1', kind: 'run', ref: pk.focus, min: 5, pass: 1, done: false, rating: null, snoozed: false }, prev = old && old.blocks.find(x => x.id === 'run1'); if (prev) { b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; } blocks.push(b); }
-    S.current = { n: s, len, started: old ? old.started : now(), reviewOnly, pk, blocks, note: old ? old.note : '', skipped: old ? old.skipped : null };
+    S.current = { n: s, len, pv: PV, started: old ? old.started : now(), reviewOnly, pk, blocks, note: old ? old.note : '', skipped: old ? old.skipped : null };
     save();
   }
   function ensureSession() {
     if (!S.current || S.current.n !== sessionNo()) return buildSession(LEN);
-    if (S.current.len !== LEN) buildSession(LEN); // a session started under an older, shorter length becomes the full hour, keeping what was done
+    if (S.current.len !== LEN || S.current.pv !== PV) buildSession(LEN); // a session started under an older, shorter length becomes the full hour, keeping what was done
     const cur = S.current, play = cur.blocks.find(b => b.kind === 'play'), hasRun = cur.blocks.some(b => b.kind === 'run');
     if ((play && !wantPlay(play.ref)) || (!play && !hasRun && cur.blocks.length && cur.pk && cur.pk.focus && wantPlay(cur.pk.focus))) buildSession(LEN); // the play-through comes and goes with what has been learned
     const c = S.current, stale = (!S.settings.lines && c.blocks.some(b => b.kind === 'line' && !b.done)) || (!c.blocks.length && allPhraseRefs().length);

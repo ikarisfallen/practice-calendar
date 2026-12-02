@@ -96,6 +96,15 @@ Play-through follows what has been learned (2 December 2026, `learned` and `want
   it covers "bars 1 to N" and grows; it says "whole form" only when every phrase has been practiced.
 - The weekly Full run also waits until the whole form has been practiced.
 
+Block times as of 2 December 2026 (these replace the minutes quoted in the older sections above):
+
+- Scales 8, Head 6, Cell 5, Chord tones 4, Walking 8, Head review 3, Walking review 5, Solo 14, Play-through 5,
+  review note 2. David found 12 to 15 minutes too long for four bars of bassline and wanted the time in Solo.
+- With no Play-through yet, its 5 minutes go to Head (8) and Solo (17).
+- `PV` in app.js is the plan version: raise it whenever these minutes change so an open lesson is rebuilt.
+- The Solo block's thirds and sevenths are always quarter notes, 3 7 3 7 through a four-beat chord and 3 7
+  through a two-beat chord. David asked for this as the Cole Davis approach, in place of half notes.
+
 ## Decisions David has made (keep these)
 
 - Scheduling counts practice days, not calendar days. Skipping a day never marks anything missed; the same
