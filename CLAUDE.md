@@ -98,8 +98,8 @@ Play-through follows what has been learned (2 December 2026, `learned` and `want
 
 Block times as of 2 December 2026 (these replace the minutes quoted in the older sections above):
 
-- Scales 8, Head 6, Cell 5, Chord tones 4, Walking 8, Head review 3, Walking review 5, Solo 14, Play-through 5,
-  review note 2. David found 12 to 15 minutes too long for four bars of bassline and wanted the time in Solo.
+- Scales 8, Head 6, Cell 8, Chord tones 4, Walking 5, Head review 3, Walking review 5, Solo 14, Play-through 5,
+  review note 2. David found 12 to 15 minutes too long for four bars of bassline and wanted the time in Solo. Cell has seven keys to get through, so it took 3 more minutes from Walking.
 - With no Play-through yet, its 5 minutes go to Head (8) and Solo (17).
 - `PV` in app.js is the plan version: raise it whenever these minutes change so an open lesson is rebuilt.
 - The Solo block's thirds and sevenths are always quarter notes, 3 7 3 7 through a four-beat chord and 3 7

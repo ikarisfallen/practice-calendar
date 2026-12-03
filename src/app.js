@@ -46,10 +46,10 @@
     else if (r === 'okay') { it.gap = 2; it.due = s + 2; it.ok++; }
     else { it.gap = Math.min(16, Math.max(2, (it.gap || 1) * 2)); it.due = s + it.gap; it.ok++; it.stage = Math.min(maxStage(ref), it.stage + 1); }
   }
-  const PV = 2; // raise this whenever the minutes below change, so a lesson already open picks up the new times
+  const PV = 3; // raise this whenever the minutes below change, so a lesson already open picks up the new times
   const LEN = 60; // every practice day is the full hour; there is no length picker
   const PLAN = {
-    60: [['scale', 8], ['head', 6], ['cell', 5], ['tones', 4], ['walk', 8], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 14], ['play', 5]]
+    60: [['scale', 8], ['head', 6], ['cell', 8], ['tones', 4], ['walk', 5], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 14], ['play', 5]]
   };
   function pickRefs(s, reviewOnly) {
     const refs = allPhraseRefs(), seen = refs.filter(r => item(r).seen), byDue = a => a.slice().sort((x, y) => item(x).due - item(y).due || item(x).stage - item(y).stage);
