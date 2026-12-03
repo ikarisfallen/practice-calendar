@@ -46,10 +46,10 @@
     else if (r === 'okay') { it.gap = 2; it.due = s + 2; it.ok++; }
     else { it.gap = Math.min(16, Math.max(2, (it.gap || 1) * 2)); it.due = s + it.gap; it.ok++; it.stage = Math.min(maxStage(ref), it.stage + 1); }
   }
-  const PV = 3; // raise this whenever the minutes below change, so a lesson already open picks up the new times
+  const PV = 4; // raise this whenever the minutes below change, so a lesson already open picks up the new times
   const LEN = 60; // every practice day is the full hour; there is no length picker
   const PLAN = {
-    60: [['scale', 8], ['head', 6], ['cell', 8], ['tones', 4], ['walk', 5], ['line', 6], ['head', 3, 2], ['walk', 5, 2], ['solo', 14], ['play', 5]]
+    60: [['scale', 5], ['head', 10], ['walk', 9], ['build', 12], ['line', 6], ['head', 4, 2], ['play', 10], ['sight', 8]]
   };
   function pickRefs(s, reviewOnly) {
     const refs = allPhraseRefs(), seen = refs.filter(r => item(r).seen), byDue = a => a.slice().sort((x, y) => item(x).due - item(y).due || item(x).stage - item(y).stage);
@@ -65,7 +65,7 @@
     const s = sessionNo(), old = S.current && S.current.n === s ? S.current : null;
     const reviewOnly = old ? old.reviewOnly : (S.lastDone > 0 && now() - S.lastDone >= 7 * DAY);
     const pk = old && old.pk ? old.pk : pickRefs(s, reviewOnly), blocks = [];
-    const useLines = !!S.settings.lines, bonus = {};
+    const useLines = !!S.settings.lines, bonus = {}; let spare = 0;
     PLAN[len].forEach(([kind, min, pass]) => {
       if (kind === 'line' && !useLines) return;
       if (!pk.focus && !useLines) return;
@@ -76,15 +76,12 @@
       else if (pass === 2) ref = pk.review || pk.focus;
       if (kind === 'line' && !pk.focus && blocks.some(b => b.kind === 'line')) return;
       if (pass === 2 && !pk.focus) return;
+      if (kind === 'walk' && !isLine(ref) && !bassOf(ref)) { spare += min; return; } // no transcribed bassline for this tune: its minutes go to Line building
       const b = { id: kind + (pass || 1), kind, ref, min, pass: pass || 1, done: false, rating: null, snoozed: false };
       const prev = old && old.blocks.find(x => x.id === b.id); if (prev) { b.ref = prev.ref; b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; }
       blocks.push(b);
     });
-    const pl = blocks.findIndex(x => x.kind === 'play');
-    if (pl >= 0 && !wantPlay(blocks[pl].ref)) { // too little learned to play through yet: its minutes go to the Head and Solo blocks
-      const m = blocks[pl].min, h = blocks.find(x => x.id === 'head1'), w = blocks.find(x => x.id === 'solo1'); blocks.splice(pl, 1);
-      if (h && w) { h.min += 2; w.min += m - 2; } else if (h || w) (h || w).min += m;
-    }
+    if (spare) { const lb = blocks.find(x => x.kind === 'build'); if (lb) lb.min += spare; }
     if (s % 7 === 0 && len >= 25 && pk.focus && !isLine(pk.focus) && learned(pk.focus).whole) { const pi = blocks.findIndex(x => x.kind === 'play'); if (pi >= 0) blocks.splice(pi, 1); const b = { id: 'run1', kind: 'run', ref: pk.focus, min: 5, pass: 1, done: false, rating: null, snoozed: false }, prev = old && old.blocks.find(x => x.id === 'run1'); if (prev) { b.done = prev.done; b.rating = prev.rating; b.snoozed = prev.snoozed; } blocks.push(b); }
     S.current = { n: s, len, pv: PV, started: old ? old.started : now(), reviewOnly, pk, blocks, note: old ? old.note : '', skipped: old ? old.skipped : null };
     save();
@@ -92,14 +89,12 @@
   function ensureSession() {
     if (!S.current || S.current.n !== sessionNo()) return buildSession(LEN);
     if (S.current.len !== LEN || S.current.pv !== PV) buildSession(LEN); // a session started under an older, shorter length becomes the full hour, keeping what was done
-    const cur = S.current, play = cur.blocks.find(b => b.kind === 'play'), hasRun = cur.blocks.some(b => b.kind === 'run');
-    if ((play && !wantPlay(play.ref)) || (!play && !hasRun && cur.blocks.length && cur.pk && cur.pk.focus && wantPlay(cur.pk.focus))) buildSession(LEN); // the play-through comes and goes with what has been learned
     const c = S.current, stale = (!S.settings.lines && c.blocks.some(b => b.kind === 'line' && !b.done)) || (!c.blocks.length && allPhraseRefs().length);
     if (stale) { if (!c.blocks.some(b => b.done)) c.pk = null; buildSession(LEN); }
   }
 
   /* ---------- block content ---------- */
-  const KIND = { scale: 'Scales', head: 'Head', cell: 'Cell', tones: 'Chord tones', walk: 'Walking', line: 'Vocabulary', solo: 'Solo', play: 'Play-through', run: 'Full run' };
+  const KIND = { scale: 'Scales', head: 'Head', cell: 'Cell', tones: 'Chord tones', walk: 'Bassline study', build: 'Line building', line: 'Vocabulary', solo: 'Solo', play: 'Walk the form', sight: 'Sight-walking', run: 'Full run' };
   // Each category has an icon here and a colour in the stylesheet (.k-<kind>). Used on the week view and the session screens.
   const ICON = {
     scale: '<path d="M4 20l16-16" stroke-width="1.4"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="18" cy="6" r="2.2" fill="currentColor"/>',
@@ -110,9 +105,27 @@
     line: '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>',
     solo: '<path d="M12 3l2.4 6.6L21 12l-6.600 2.400L12 21l-2.400-6.600L3 12l6.600-2.400z"/>',
     play: '<path d="M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300"/><path d="M18 3v4h-4M6 21v-4h4"/>',
+    build: '<path d="M3 18l5-6 4 3 4-7 5 3"/><circle cx="8" cy="12" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/>',
+    sight: '<path d="M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="2.800"/>',
     run: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.500" fill="currentColor"/>'
   };
   const ico = k => '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON[k] || '') + '</svg></span>';
+  // The key of the day rotates with the lesson number and leans on the keys David finds hard. Scales and Line building share it.
+  const KEYDAY = ['B', 'Gb', 'E', 'Db', 'A', 'Ab', 'B', 'Eb', 'Gb', 'D', 'E', 'Bb', 'Db', 'G', 'A', 'F', 'C'];
+  const keyOfDay = n => KEYDAY[(n - 1) % KEYDAY.length];
+  // Line building: one rule a lesson, kept until it is rated Easy, then the next; after the last it starts again in new keys.
+  const RULES = [
+    { name: 'Nearest target', opts: { mode: 'near' }, text: 'From wherever the last beat of a chord lands, go to the closest root, third or fifth of the next chord. Never leap back to the root.' },
+    { name: 'Keep going up', opts: { mode: 'up' }, text: 'Walk upwards through the changes and only turn round when you run out of fingerboard.' },
+    { name: 'Keep going down', opts: { mode: 'down' }, text: 'Start high and walk downwards through the changes, turning only when you run out of fingerboard.' },
+    { name: 'Chromatic on 2 and 4', opts: { mode: 'chrom' }, text: 'Chord tones on beats 1 and 3. Beat 2 is a half step into beat 3, and beat 4 is a half step into the next chord.' },
+    { name: 'Start somewhere else', opts: { mode: 'near' }, text: 'Begin on a chord tone that is not the root, then carry on to the nearest target each time.' },
+    { name: 'Tritone substitute on the V', opts: { mode: 'near', sub: true }, text: 'Where a dominant chord resolves down a fifth, play the dominant a half step above the target instead, so the roots fall by half steps. The chord symbols show the substitutes.' }
+  ];
+  // Chord charts of other tunes for the Sight-walking block: chords only, built by tools/charts.js, fetched once per launch.
+  let CH = null;
+  function loadCharts() { if (!/^https?:$/.test(location.protocol)) return; fetch('charts/charts.json').then(r => r.ok ? r.json() : null).then(j => { if (Array.isArray(j) && j.length) { CH = j; if (!runId) render(); } }).catch(() => { }); }
+  function chartFor(n) { const mine = Object.values(S.tunes).map(t => t.title.toLowerCase()), list = CH.filter(c => !mine.includes(c.title.toLowerCase())); return list.length ? list[(n * 7 + 3) % list.length] : CH[n % CH.length]; }
   // Walking has its own four stages per phrase. Rating the first Walking pass Easy moves it on; it never affects scheduling.
   const walkItem = ref => item('wk:' + ref);
   // A transcribed bassline attached to a tune (tune.bass). Each chorus is the tune's length; phrase i of chorus c starts at bar c * length + i * 4.
@@ -129,8 +142,6 @@
     while (k < n && (!phraseOn(t, k) || item('ph:' + t.id + ':' + k).seen)) k++;
     return { bars: Math.min(k * 4, t.bars.length), whole: k >= n };
   }
-  // A play-through needs at least eight learned bars; the whole form only appears once every phrase has been practiced.
-  const wantPlay = ref => isLine(ref) || learned(ref).bars >= 8;
   const fullForm = ref => isLine(ref) ? source(ref).bars : C.passage(S.tunes[ref.split(':')[1]], 0, S.tunes[ref.split(':')[1]].bars.length);
   function blockInfo(b) {
     const s = S.current.n, src = source(b.ref); if (!src) return null;
@@ -139,12 +150,12 @@
     if (b.kind === 'scale') {
       // One scale per phrase, played three ways a session, each up then down. The plain scale becomes its eight-note
       // bebop or Barry Harris version once the block has been rated Easy twice. The feel rotates with each session played.
-      const times = S.log.filter(e => e.kind === 'scale' && e.ref === b.ref).length, sc = C.scaleSet(C.mainChord(v), item('sc:' + b.ref).ok >= 2, times); // the chromatic exercise starts one degree higher each time
+      const kd = keyOfDay(s), ko = C.keyByName(kd), times = S.log.filter(e => e.kind === 'scale').length, sc = C.scaleSet({ root: { l: ko.l, a: ko.a }, q: 'maj7' }, item('sc:key:' + kd).ok >= 2, times); o.key = kd; // the chromatic exercise starts one degree higher each time
       const feel = ['Swing the eighths', 'Straight eighths', 'Swing the eighths and accent the off-beats'][times % 3], straight = times % 3 === 1;
       const rot = sc.ways.slice(2), pick = [sc.ways[0], sc.ways[1]].concat(b.min >= 8 ? [rot[(2 * times) % rot.length], rot[(2 * times + 1) % rot.length]] : [rot[times % rot.length]]); // about two minutes a row
       o.bars = pick[0].bars; o.title = sc.name; o.feel = feel;
       o.multi = pick.map(w => ({ label: w.label + (w.id === 'step' ? '' : w.id === 'chrom' ? ' · from the ' + (w.from === '1' ? 'root' : w.from) + ', up then down' : ' · up, then down'), bars: w.bars, abc: C.toABC(w.bars, key, { labels: true }), straight }));
-      o.prompt = 'This is the scale of ' + sc.chord + ', the chord that lasts longest in today\'s phrase' + (sc.alt ? ', in its eight-note form: the added note puts the chord tones on the beats' : '') + '. ' + (pick.length === 4 ? 'Four' : 'Three') + ' ways today, each going up and then coming back down. In the chromatic one the scale notes stay on the beats: a whole step gets the chromatic note in between, and a half step goes to the scale note above and comes back. ' + feel + '. Loop each one with the backing track until it is even in both directions, and listen to your sound.' + (sc.hasAlt && !sc.alt ? ' Rate it Easy twice and the eight-note bebop version takes over.' : '');
+      o.prompt = 'Today\'s key is ' + kd + ', the same key the Line building block uses. Get your hands into it with its major scale' + (sc.alt ? ', in its eight-note form: the added note puts the chord tones on the beats' : '') + '. ' + (pick.length === 4 ? 'Four' : 'Three') + ' ways today, each going up and then coming back down. In the chromatic one the scale notes stay on the beats: a whole step gets the chromatic note in between, and a half step goes to the scale note above and comes back. ' + feel + '. Loop each one with the backing track until it is even in both directions, and listen to your sound.' + (sc.hasAlt && !sc.alt ? ' Rate it Easy twice and the eight-note bebop version takes over.' : '');
     } else if (b.kind === 'head' || b.kind === 'line') {
       const st = it.stage, rec = isLine(b.ref) ? 'the Freight Trane record' : 'the record';
       if (b.pass === 2) o.prompt = 'Review. Play it once from memory before you look, then check it against the notation.';
@@ -172,9 +183,9 @@
         o.bars = bassBars(b.ref, src.key, from, i, ch); o.title = src.title + ', bars ' + (from * 4 + 1) + '–' + Math.min(i * 4 + 4, t.bars.length);
         o.prompt = 'Review. Play ' + who + '\'s line through these bars from the transcription' + (from < i ? ', joining the pieces you have learned without stopping' : '') + '. Then play them along with the recording.';
       } else {
-        const ws = w.stage; o.bars = bassBars(b.ref, src.key, i, i, ch); o.stage = ws; o.wstage = ws; o.hide = false; // basslines are always learned from the transcription, never by ear: old recordings are too unclear
+        const ws = w.stage; o.bars = C.annotate(bassBars(b.ref, src.key, i, i, ch)); o.abcOpts = { labels: true, ann: true }; o.stage = ws; o.wstage = ws; o.hide = false; // basslines are always learned from the transcription, never by ear: old recordings are too unclear
         o.prompt = ['',
-          'Read ' + who + '\'s line slowly from the transcription. Look at the degree under each note: what does he play on beat 1 of each chord, and how does he get to the next one?',
+          'Read ' + who + '\'s line slowly from the transcription. Look at the degree under each note: what does he play on beat 1 of each chord, and how does he get to the next one? The marks above the notes show how he arrives at each new chord: ½ is a half step, W a whole step, V from the fifth, = the same note, and the arrow is the direction.',
           'Play the line with the backing track, reading it, and bring the tempo up until it is steady.',
           'Play the line along with the recording, reading it. Loop these bars on the record and lock in with his time and feel.',
           'Your own line over the same bars. Keep his note on beat 1 of each chord and find your own way between them. His line stays in front of you to compare.' + CHECKS][ws]
@@ -200,10 +211,26 @@
         o.prompt = 'Build the solo out of the bass line. Work down the three steps with the backing track, then play freely over the same bars and drop today\'s cell in once. Record a take and listen back before you rate it.';
       }
     }
+    if (b.kind === 'build') {
+      const kd = keyOfDay(s), li = item('lb'), ri = Math.min(RULES.length, Math.max(1, li.stage)) - 1, rule = RULES[ri], times = S.log.filter(e => e.kind === 'build').length;
+      const start = ri === 4 ? 1 + times % 3 : 0, mk = (bars, k) => { const ln = C.annotate(C.buildLine(bars, Object.assign({ start, sharp: C.keyByName(k).fifths > 0 }, rule.opts))); return { bars: ln, abc: C.toABC(ln, k, { labels: true, ann: true }) }; };
+      const a = mk(C.cadence(kd), kd), t = mk(view(b.ref, src.key), src.key);
+      o.key = kd; o.title = rule.name; o.stage = ri + 1; o.rule = 'Rule ' + (ri + 1) + ' of ' + RULES.length; o.bars = a.bars;
+      o.multi = [{ label: 'ii–V–I in ' + kd + ', round through the VI', bars: a.bars, abc: a.abc }, { label: src.title + ', ' + src.where + ' · the same rule in ' + src.key, bars: t.bars, abc: t.abc }];
+      o.prompt = rule.text + (ri === 4 ? ' Today the line starts on the ' + ['', 'third', 'fifth', 'seventh'][start] + '.' : '') + ' Play each written example with the backing track, then find three more routes of your own that follow the same rule. The marks above the notes show how each new chord is reached. Rate it Easy when you can do it without the example, and the next rule comes up.';
+    }
+    if (b.kind === 'sight') {
+      o.hide = false; o.pre = null; o.multi = null;
+      if (!CH) { o.bars = null; o.title = 'A tune you have not been working on'; o.prompt = 'The chart library has not loaded yet. It needs a connection the first time the app is opened.'; }
+      else {
+        const c = chartFor(s); o.key = c.key; o.title = c.title; o.track = C.chartBars(c.bars); o.bars = C.chart(o.track); o.abcOpts = { rhythm: true }; o.noLead = true;
+        o.prompt = 'A chart you have not been practising. Before you play, read it through: the form, the bars where two chords share a bar, and where each ii–V lands. Then walk it once with the backing track without stopping, with a root on beat 1 of each chord and a half step into the next one. On a second pass, use today\'s Line building rule.';
+      }
+    }
     if (b.kind === 'run' || b.kind === 'play') {
-      const L = learned(b.ref), part = b.kind === 'play' && !L.whole; o.key = src.key; o.track = part ? C.passage(S.tunes[b.ref.split(':')[1]], 0, L.bars) : fullForm(b.ref); o.bars = C.chart(o.track); o.abcOpts = { rhythm: true }; o.hide = false; o.pre = null;
-      if (b.kind === 'run') { o.title = src.title + ', full run'; o.prompt = 'Weekly checkpoint. Record one pass with no stops: the head, two walking choruses, then one solo chorus. Listen back before you rate it. The take is kept on this device so you can compare it with earlier ones.'; }
-      else { o.title = src.title + (part ? ', bars 1–' + L.bars : ', whole form'); o.prompt = 'No stopping. Start the backing track, walk ' + (part ? 'the bars you have learned so far' : 'the whole form') + ' once, then solo over ' + (part ? 'them' : 'it') + ' once. If you get lost, keep the time going and find your way back in.' + (part ? ' This grows as you learn more of the tune, and becomes the whole form once every phrase has been practiced.' : ''); }
+      o.key = src.key; o.track = fullForm(b.ref); o.bars = C.chart(o.track); o.abcOpts = { rhythm: true }; o.hide = false; o.pre = null; o.multi = null;
+      if (b.kind === 'run') { o.title = src.title + ', full run'; o.prompt = 'Weekly checkpoint. Record one pass with no stops: the head, then two walking choruses. Listen back before you rate it. The take is kept on this device so you can compare it with earlier ones.'; }
+      else { o.title = src.title + ', whole form'; o.prompt = 'Walk the whole form with the backing track, two or three choruses without stopping, and try not to play the same bar twice. Record a take, then listen back and ask: could you tap your foot to the bass alone, is each chord clear, did you keep the form, and did the line stay out of the way? If you get lost, keep the time going and find your way back in.'; }
     }
     o.abc = o.bars ? C.toABC(o.bars, key, o.abcOpts) : null;
     return o;
@@ -224,7 +251,43 @@
     return '<div class="pb"><span class="m" data-pmsg></span><button class="pbtn" data-play="' + i + '" aria-label="Play backing track">▶</button><label>♩ = <select data-ptempo aria-label="Backing track tempo">' + list.map(n => '<option' + (n === cur ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>'
       + (opts.rhythm ? '' : '<label><input type="checkbox" data-plead' + (S.settings.playLead ? ' checked' : '') + '> Play lead</label>') + '<label><input type="checkbox" data-pcount' + (S.settings.playCount ? ' checked' : '') + '> Count-in</label></div>';
   }
+  /* ---------- record and analyse: what the app heard, written out like the transcribed line ---------- */
+  let la = null;
+  async function toggleListen() {
+    const btn = $('#laBtn'), out = $('#laOut'); if (!btn || !window.Listen || !window.Backing) return;
+    if (la) { // stop, then show what was heard
+      const s = la; la = null; window.Backing.stop(); if (s.rec && s.rec.state === 'recording') s.rec.stop();
+      const take = window.Listen.stop(); btn.textContent = 'Record and analyse again'; out.innerHTML = '<p class="sub">Listening back…</p>';
+      return setTimeout(() => showHeard(s, take), 40);
+    }
+    const b = S.current.blocks.find(x => x.id === runId), info = blockInfo(b), track = info.track || info.bars; if (!track) return;
+    stopPlay(); out.innerHTML = '';
+    let stream;
+    try { const ctx = window.Backing.context(); await ctx.resume(); stream = await window.Listen.start(ctx); }
+    catch (e) { out.innerHTML = '<p class="sub">The microphone is not available here (it was blocked or is missing).</p>'; return; }
+    const s = { track, key: info.key, chunks: [], url: null };
+    try { s.rec = new MediaRecorder(stream); s.rec.ondataavailable = e => s.chunks.push(e.data); s.rec.onstop = () => { s.url = URL.createObjectURL(new Blob(s.chunks, { type: s.rec.mimeType })); const a = $('#laAudio'); if (a) a.src = s.url; }; s.rec.start(); } catch (e) { s.rec = null; }
+    const r = await window.Backing.play(track, { tempo: playTempo(), lead: false, countIn: true });
+    if (!r) { window.Listen.stop(); return; }
+    s.start = r.start; s.beat = r.beat; la = s; btn.textContent = 'Stop and analyse';
+    out.innerHTML = '<p class="sub">Recording at ♩ = ' + playTempo() + '. One bar of clicks, then walk. Use headphones so the backing track is not heard as your notes.</p>';
+  }
+  function showHeard(s, take) {
+    const out = $('#laOut'); if (!out) return;
+    const r = take && take.x.length ? window.Listen.transcribe(take.x, take.sr, take.t0, { start: s.start, beat: s.beat }) : null;
+    if (!r || !r.notes) { out.innerHTML = '<p class="sub">No notes were heard. Check that the right microphone or input is selected and that the bass is loud enough, then try again.</p>'; return; }
+    const bars = C.annotate(C.addDegrees(C.heardBars(s.track, r.beats, C.keyByName(s.key).fifths > 0))), flat = [].concat(...bars.map(x => x.notes));
+    let arrivals = 0, half = 0, firsts = 0, roots = 0, prev = null;
+    flat.forEach(n => { if (n.p && n.ch) { firsts++; if (n.lab === '1') roots++; if (prev && prev.p) { arrivals++; if (Math.abs(C.midi(n.p) - C.midi(prev.p)) === 1) half++; } } prev = n; });
+    out.innerHTML = '<div class="keyrow"><div class="kh"><span class="k">What it heard · one note per beat, with the same marks as the transcribed line</span></div><div class="score" id="laScore"></div></div>'
+      + '<audio id="laAudio" controls' + (s.url ? ' src="' + s.url + '"' : '') + '></audio>'
+      + '<p class="sub">Heard ' + r.notes + ' notes over ' + r.beats.length + ' beats' + (r.extra ? ', and left out ' + r.extra + ' extra sounds between beats (skips, ghost notes or noise)' : '') + '. Check the notation against what you played before trusting anything below.</p>'
+      + '<ul class="dl"><li><span>Root on beat 1 of a chord</span><em>' + roots + ' of ' + firsts + '</em></li><li><span>New chord reached by half step</span><em>' + half + ' of ' + arrivals + '</em></li><li><span>How evenly the notes sit on the beat (smaller is steadier)</span><em>±' + r.spreadMs + ' ms</em></li><li><span>Typical distance from the centre of the pitch</span><em>' + r.cents + ' cents</em></li></ul>'
+      + '<p class="sub">This is a first version. It cannot tell whether you are ahead of or behind the beat, only how consistent you are, and it ignores anything that is not on a beat.</p>';
+    draw($('#laScore'), C.toABC(bars, s.key, { labels: true, ann: true }));
+  }
   function stopPlay() {
+    if (la) { const s = la; la = null; if (s.rec && s.rec.state === 'recording') s.rec.stop(); if (window.Listen) window.Listen.stop(); }
     if (window.Backing) window.Backing.stop(); playing = -1;
     document.querySelectorAll('[data-play]').forEach(b => { b.textContent = '▶'; b.setAttribute('aria-label', 'Play backing track'); });
     document.querySelectorAll('[data-pmsg]').forEach(m => { m.textContent = ''; });
@@ -280,7 +343,7 @@
     h += '<ol class="blocks">';
     c.blocks.forEach((b, i) => {
       const info = blockInfo(b); if (!info) return;
-      h += '<li class="blk k-' + b.kind + (b.done ? ' done' : '') + (b.snoozed ? ' snz' : '') + '" data-run="' + b.id + '">' + ico(b.kind) + '<div class="bt"><span class="k">' + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + (info.isNew ? ' · new' : '') + '</span><b>' + esc(info.title) + '</b><span class="m">' + (b.kind === 'scale' ? '' : 'Key of ' + info.key + ' · ') + b.min + ' min</span></div><span class="st">' + (b.done ? b.rating : b.snoozed ? 'later' : '›') + '</span></li>';
+      h += '<li class="blk k-' + b.kind + (b.done ? ' done' : '') + (b.snoozed ? ' snz' : '') + '" data-run="' + b.id + '">' + ico(b.kind) + '<div class="bt"><span class="k">' + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + (info.isNew ? ' · new' : '') + '</span><b>' + esc(info.title) + '</b><span class="m">' + 'Key of ' + info.key + ' · ' + b.min + ' min</span></div><span class="st">' + (b.done ? b.rating : b.snoozed ? 'later' : '›') + '</span></li>';
     });
     h += '</ol>';
     if (!c.blocks.length) return h;
@@ -296,13 +359,14 @@
     let h = '<div class="run"><div class="top"><button class="x" data-act="close" aria-label="Back to lesson">‹ Lesson</button><span>Block ' + idx + ' of ' + c.blocks.length + '</span></div>';
     h += '<div class="timer"><span id="clock">' + clock(b.min * 60) + '</span><button class="btn" data-act="timer" id="tbtn">Start timer</button></div>';
     h += '<span class="k kk k-' + b.kind + '">' + ico(b.kind) + KIND[b.kind] + (b.pass === 2 ? ' · review' : '') + '</span><h1>' + esc(info.title) + '</h1>';
-    h += '<div class="chips static">' + (b.kind === 'scale' ? '' : '<span class="chip">Key of ' + info.key + '</span>') + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (info.by ? '<span class="chip">' + esc(info.by) + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
+    h += '<div class="chips static">' + '<span class="chip">Key of ' + info.key + '</span>' + (info.tempo ? '<span class="chip">♩ = ' + info.tempo + '</span>' : '') + (info.feel ? '<span class="chip">' + info.feel + '</span>' : '') + (info.rule ? '<span class="chip">' + info.rule + '</span>' : '') + (info.by ? '<span class="chip">' + esc(info.by) + '</span>' : '') + (b.kind === 'head' || b.kind === 'line' ? '<span class="chip">Stage ' + info.stage + ' of ' + maxStage(b.ref) + '</span>' : info.wstage ? '<span class="chip">Walking stage ' + info.wstage + ' of 4</span>' : '') + '</div>';
     h += '<p class="prompt">' + esc(info.prompt) + '</p>';
     const row = m => '<div class="keyrow"><div class="kh"><span class="k">' + esc(m.label) + '</span>' + player(m.bars, { rhythm: m.rhythm, straight: m.straight }) + '</div><div class="score" data-abc="' + esc(m.abc) + '"></div></div>';
     if (info.pre) h += row(info.pre);
     if (info.multi) h += info.multi.map(row).join('');
-    else if (info.abc) { const pl = player(info.track || info.bars, { rhythm: info.abcOpts.rhythm && !info.track }); h += info.hide ? '<div class="kh"><button class="btn ghost" data-act="peek">Show notation</button>' + pl + '</div><div id="score" class="score" hidden></div>' : pl + '<div id="score" class="score"></div>'; }
+    else if (info.abc) { const pl = player(info.track || info.bars, { rhythm: info.noLead || (info.abcOpts.rhythm && !info.track) }); h += info.hide ? '<div class="kh"><button class="btn ghost" data-act="peek">Show notation</button>' + pl + '</div><div id="score" class="score" hidden></div>' : pl + '<div id="score" class="score"></div>'; }
     if (b.kind === 'solo' || b.kind === 'run' || b.kind === 'play') h += '<div class="rec"><button class="btn ghost" data-act="rec" id="recBtn">Record a take</button><div id="recOut"></div></div>';
+    if (b.kind === 'play' || b.kind === 'sight') h += '<div class="rec"><button class="btn ghost" data-act="listen" id="laBtn">Record and analyse</button><div id="laOut"></div></div>';
     if (b.kind === 'head' || b.kind === 'line') h += '<label class="row">Tempo you reached <input id="tempo" type="number" inputmode="numeric" min="30" max="400" value="' + (info.tempo || '') + '"></label>';
     h += '<p class="sub">How did it go?</p><div class="rate"><button data-rate="hard" class="hard">Hard</button><button data-rate="okay" class="okay">Okay</button><button data-rate="easy" class="easy">Easy</button></div>';
     h += '<div class="minor"><button data-act="snooze">Not today</button>' + (canSwap ? '<button data-act="swap">Swap for another</button>' : '') + '</div></div>';
@@ -361,8 +425,9 @@
   function finishBlock(r) {
     const c = S.current, b = c.blocks.find(x => x.id === runId), info = blockInfo(b), tempoEl = $('#tempo');
     b.done = true; b.rating = r; b.snoozed = false;
-    S.log.push({ id: uid(), t: now(), s: c.n, kind: b.kind, ref: b.ref, stage: info.stage, key: info.key, tempo: tempoEl && +tempoEl.value ? +tempoEl.value : null, rating: r, min: b.min, keys: b.kind === 'cell' && info.multi ? info.multi.map(m => m.key) : undefined });
-    if (b.kind === 'scale' && r === 'easy') { const sc = item('sc:' + b.ref); sc.ok++; sc.seen = true; sc.upd = now(); }
+    S.log.push({ id: uid(), t: now(), s: c.n, kind: b.kind, ref: b.ref, stage: info.stage, key: info.key, tempo: tempoEl && +tempoEl.value ? +tempoEl.value : null, rating: r, min: b.min, title: ['scale', 'build', 'sight'].includes(b.kind) ? info.title : undefined, keys: b.kind === 'cell' && info.multi ? info.multi.map(m => m.key) : undefined });
+    if (b.kind === 'scale' && r === 'easy') { const sc = item('sc:key:' + info.key); sc.ok++; sc.seen = true; sc.upd = now(); }
+    if (b.kind === 'build') { const li = item('lb'); li.seen = true; li.upd = now(); if (r === 'easy') li.stage = li.stage >= RULES.length ? 1 : li.stage + 1; }
     if (b.kind === 'walk' && b.pass === 1) { const w = walkItem(b.ref); w.seen = true; w.upd = now(); if (r === 'easy') { if (bassOf(b.ref) && w.stage >= 4 && (w.ch || 0) < bassChoruses(S.tunes[b.ref.split(':')[1]]) - 1) { w.ch = (w.ch || 0) + 1; w.stage = 1; } else w.stage = Math.min(4, w.stage + 1); } }
     if ((b.kind === 'head' || b.kind === 'line') && !c.blocks.some(x => x !== b && x.done && x.ref === b.ref && x.kind === b.kind)) rate(b.ref, r, c.n);
     save(); stopTimer();
@@ -390,7 +455,7 @@
       const k = keys[i], es = logBy[k] || [], min = es.reduce((a, e) => a + (e.min || 0), 0);
       h += '<button class="wd' + (k === tk ? ' today' : '') + (k === calSel ? ' sel' : '') + '" data-day="' + k + '" aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + (es.length ? ': ' + es.map(e => KIND[e.kind]).join(', ') : ', no practice') + '"><span class="wn">' + d.toLocaleDateString(undefined, { weekday: 'short' }) + '</span><b>' + d.getDate() + '</b><span class="stack">' + es.map(e => '<span class="pc k-' + e.kind + '" title="' + KIND[e.kind] + '">' + ico(e.kind) + '<em>' + KIND[e.kind] + '</em></span>').join('') + '</span><i>' + (min ? min + ' min' : '') + '</i></button>';
     });
-    h += '</div><p class="kleg">' + Object.keys(KIND).filter(k => k !== 'line' || S.settings.lines || S.log.some(e => e.kind === 'line')).map(k => '<span class="k-' + k + '">' + ico(k) + KIND[k] + '</span>').join('') + '</p>';
+    h += '</div><p class="kleg">' + Object.keys(KIND).filter(k => PLAN[LEN].some(p => p[0] === k && (k !== 'line' || S.settings.lines)) || k === 'run' || S.log.some(e => e.kind === k)).map(k => '<span class="k-' + k + '">' + ico(k) + KIND[k] + '</span>').join('') + '</p>';
     ensureSession(); const c = S.current, done = c.blocks.filter(b => b.done).length, mins = c.blocks.filter(b => !b.snoozed).reduce((a, b) => a + b.min, 0) + 2;
     if (!c.blocks.length) h += '<div class="card next"><div><span class="k">Up next</span><b>Import a head</b><span class="m">Lessons are built from the head you are working on.</span></div><button class="btn" data-tab-go="tunes">Tunes</button></div>';
     else h += '<div class="card next"><div><span class="k">Up next</span><b>Lesson ' + c.n + '</b><span class="m">' + mins + ' minutes' + (done ? ' · ' + done + ' of ' + c.blocks.length + ' blocks done' : '') + began(c) + (by[tk] ? ' · you have already practiced today' : '') + '</span></div><button class="btn" data-tab-go="today">' + (done ? 'Continue' : 'Open') + '</button></div>';
@@ -400,7 +465,7 @@
     if (!sel.length && !open.length) h += '<p class="sub">' + (calSel === tk ? 'Nothing logged yet today.' : selDate > td ? 'Still ahead.' : 'No practice logged. Nothing was missed; the queue simply waited.') + '</p>';
     sel.concat(open).forEach(x => {
       h += '<p><b>Lesson ' + x.n + '</b> <span class="m">' + x.min + ' minutes' + (x.open ? ' so far' : '') + '</span></p><ul class="dl">';
-      selLog.filter(e => e.s === x.n).forEach(e => { const src = source(e.ref); h += '<li class="k-' + e.kind + '">' + ico(e.kind) + '<span>' + KIND[e.kind] + (src ? ' · ' + esc(src.title + (e.kind === 'run' || e.kind === 'play' ? '' : ', ' + src.where)) : '') + (e.kind === 'scale' || e.kind === 'run' || e.kind === 'play' ? '' : ' · ' + e.key) + (e.tempo ? ' · ♩=' + e.tempo : '') + '</span><em class="' + e.rating + '">' + e.rating + '</em></li>'; });
+      selLog.filter(e => e.s === x.n).forEach(e => { const src = source(e.ref); h += '<li class="k-' + e.kind + '">' + ico(e.kind) + '<span>' + KIND[e.kind] + (e.title ? ' · ' + esc(e.title) : src ? ' · ' + esc(src.title + (e.kind === 'run' || e.kind === 'play' ? '' : ', ' + src.where)) : '') + (e.kind === 'run' || e.kind === 'play' ? '' : ' · ' + e.key) + (e.tempo ? ' · ♩=' + e.tempo : '') + '</span><em class="' + e.rating + '">' + e.rating + '</em></li>'; });
       h += '</ul>' + (x.note ? '<p class="nt">' + esc(x.note) + '</p>' : '');
     });
     return h + '</div>';
@@ -551,6 +616,7 @@
       case 'peek': $('#score').hidden = false; t.remove(); return draw($('#score'), blockInfo(b).abc);
       case 'timer': return toggleTimer();
       case 'rec': return toggleRec();
+      case 'listen': return toggleListen();
       case 'keep': return keepTake();
       case 'snooze': { b.snoozed = true; save(); stopTimer(); const n = c.blocks.find(x => !x.done && !x.snoozed); runId = n ? n.id : null; flash = 'Moved to a later lesson.'; return render(); }
       case 'swap': { const pool = b.kind === 'line' ? Object.keys(C.LINES) : allPhraseRefs().filter(r => item(r).seen || r === c.pk.focus); b.ref = pool[(pool.indexOf(b.ref) + 1) % pool.length]; save(); stopTimer(); return render(); }
@@ -578,5 +644,5 @@
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (runId && !($('#score') && $('#score').hidden)) drawRun(blockInfo(S.current.blocks.find(x => x.id === runId))); }, 200); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   window.__app = { get S() { return S; }, merge, rate, pickRefs, buildSession, item, sessionNo };
-  render(); autoLoad().then(() => sync(true));
+  render(); loadCharts(); autoLoad().then(() => sync(true));
 })();

@@ -90,7 +90,7 @@
       }
     };
     tick(); timer = setInterval(tick, 100);
-    return { drums: !!drum, piano: piano.length > 0, lead: !opts.lead || lead.length > 0 };
+    return { drums: !!drum, piano: piano.length > 0, lead: !opts.lead || lead.length > 0, start, beat: 2 * e8 }; // start: AudioContext time of bar 1, beat 1
   }
-  G.Backing = { play, stop };
+  G.Backing = { play, stop, context: () => { init(); return ctx; } };
 })(typeof window !== 'undefined' ? window : globalThis);

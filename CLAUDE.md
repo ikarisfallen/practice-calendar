@@ -15,7 +15,10 @@ and handed over here. This file is the handoff.
   ported from David's song practice app (`../song-practice`). Piano (Salamander) and lead (electric guitar)
   samples are fetched from the same CDNs that app uses, so they need a connection; the drum loops are local.
 - `drums/` - the four 4/4 drum loops (80, 100, 120, 180 bpm) copied from the song practice app.
-- `src/index.tpl.html` - page shell and all CSS. `build.js` inlines abcjs, core.js, audio.js and app.js into it.
+- `src/listen.js` - records a take and turns it into one note per beat (see "Record and analyse").
+- `src/index.tpl.html` - page shell and all CSS. `build.js` inlines abcjs, core.js, audio.js, listen.js and app.js into it.
+- `charts/charts.json` - chord changes of 58 other tunes for the Sight-walking block, built by `tools/charts.js`.
+- `test/build.test.js` - checks the line-building generator; `npm test` runs it after the engine test.
 - `heads/` - David's own MusicXML transcriptions. Files listed in `heads/index.json` are imported on first launch.
 - `sw.js`, `manifest.json`, `icon.svg` - static files for installing the app when it is hosted over https.
 - `start-server.bat` - serves the folder at http://localhost:8642 (needs Python).
@@ -28,6 +31,68 @@ and handed over here. This file is the handoff.
     npm test           # runs the music engine against heads/Yardbird_Suite.musicxml in four keys
 
 Browser data lives per origin and per browser, so localhost:8642 in one browser does not share data with another.
+
+## The lesson as of 3 December 2026 (read this first)
+
+David changed the goal on 3 December 2026: learn heads and improve walking bass lines. Soloing is dropped; he
+expects it to follow. His stated problem is that he walks 1 3 5 7 or 1 5 3 1 and drops back to the root at every
+chord. He wants to walk up and down with chromatic notes on beats 2 and 4, manage keys such as B, Gb and E, and
+see a set of chords and know where to go next from wherever he is. The research behind the redesign is in
+`reports/Walking bass line construction.md` (not committed; `reports/` and `research_notes/` are git-ignored).
+
+One lesson is 60 minutes (`PLAN` in app.js; raise `PV` when the minutes change):
+
+| Block (kind) | Min | What it is |
+|---|---|---|
+| Scales (`scale`) | 5 | Warm-up in the key of the day: its major scale, three ways |
+| Head (`head`) | 10 | The 4-bar phrase, six stages, by ear first. Its rating still does all the scheduling. |
+| Bassline study (`walk`) | 9 | The transcribed line on the same 4 bars, with a mark over the last note of each chord showing how the next chord is reached |
+| Line building (`build`) | 12 | One rule, shown on a ii-V-I-VI loop in the key of the day and on the tune's 4 bars |
+| Head review (`head`, pass 2) | 4 | As before |
+| Walk the form (`play`) | 10 | The whole form from the first lesson, walking only, recorded, four listen-back questions |
+| Sight-walking (`sight`) | 8 | The chord chart of a tune he is not working on |
+| Review note | 2 | As before |
+
+- Cell, Chord tones and Solo are no longer in the plan. Their code and names remain so old log entries still display.
+- Key of the day: `KEYDAY` in app.js, picked by lesson number and weighted to B, Gb, E, Db and A.
+- Line building rules (`RULES`): nearest target; keep going up; keep going down; chromatic on 2 and 4; start on
+  the third, fifth or seventh; tritone substitute on the V. Item `lb` holds the rule; Easy moves to the next and
+  it wraps round. David was asked whether rules should advance on Easy or every lesson and did not answer; Easy
+  was my choice.
+- `buildLine` in core.js writes the examples: chord tones on beats 1 and 3, the last beat of every chord a half
+  step from the next note, targets chosen from the root, third and fifth of the next chord. `test/build.test.js`
+  checks this in all twelve keys.
+- `annotate` marks arrivals: ½ half step, W whole step, V from the fifth, = repeated, with an arrow for direction.
+- Walk the form covers the whole tune from lesson one. This reverses the 2 December rule that the play-through
+  waits for learned bars; David agreed because reading changes is the skill. The weekly Full run still waits
+  until every phrase has been practiced, and no longer includes a solo chorus.
+- Sight-walking charts are `charts/charts.json`: chords only, no melodies, extracted from the lead sheets in
+  `../song-practice/songs` by `tools/charts.js` (`npm run charts`). 58 tunes; 3/4 tunes and files with uneven
+  bars are skipped. The chart is picked by lesson number and is never a tune David has imported.
+- A tune with no transcribed bassline has no Bassline study block; its minutes go to Line building.
+- Scott LaFaro: David supplied Rowan Clark's 2014 thesis, which shows LaFaro mostly did not walk in the Bill
+  Evans Trio. David will study LaFaro another time; it is not part of this plan.
+
+Record and analyse (first version, 3 December 2026):
+
+- David asked for something that records his walking and gives feedback, modelled on the recording workflow of
+  his rhythm practice app. It lives in this app because the chart, tempo and beat grid are already known here.
+- `src/listen.js` (`window.Listen`): the detection functions (spectral-flux onsets with backtracking, YIN pitch,
+  note ends) are copied unchanged from `../rhythm-practice/js/analysis.js` by `tools/make-listen.js`. Capture uses
+  the backing track's own AudioContext, so samples and beats share a clock.
+- The Walk the form and Sight-walking blocks have a "Record and analyse" button: one bar of count-in, then the
+  backing track; on stop the take is shown as notation, one note per beat, with degrees and the same arrival
+  marks as the transcribed line, plus four plain counts (roots on beat 1, half-step arrivals, timing spread,
+  pitch centre). It is deliberately a mirror, not a score.
+- Known limits: the delay between playing and being heard is not measured, so the take is shifted onto the beat
+  as a whole and it cannot say ahead or behind, only how even; anything off the beat is ignored; pitch below
+  about 38 Hz (a five-string's low B) is not detected; speech processing is switched off on the microphone.
+- `test/listen.test.js` runs the whole path on a synthetic plucked bass. Nobody has tried it with a real bass or
+  a real microphone yet; David had not said whether he plays upright or electric, or what input he would use.
+- Next steps if the transcription proves accurate: latency calibration as in the rhythm app, note length,
+  detecting 1-3-5-7 bars and repeated bars, and where the form was lost.
+
+Everything from here to "Decisions David has made" describes earlier versions of the lesson and is kept as history.
 
 ## How a session works
 

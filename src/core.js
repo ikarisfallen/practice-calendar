@@ -264,6 +264,85 @@
       return { chords: b.chords, notes };
     });
   }
+  /* ---- line building: walking lines that move sideways to the next chord instead of restarting on each root ---- */
+  // ii-V-I-VI in a key, one chord to a bar, so the line loops back into the ii.
+  function cadence(keyName) {
+    const k = keyByName(keyName), r = { l: k.l, a: k.a }, at = (ds, st, q) => ({ root: trRoot(r, { ds, st }), q });
+    return [at(1, 2, 'm7'), at(4, 7, '7'), at(0, 0, 'maj7'), at(5, 9, '7')].map(ch => ({ chords: [{ t: 0, ch }], notes: [N(null, 8)] }));
+  }
+  // opts.mode: 'near' (closest root, third or fifth of the next chord), 'up' or 'down' (keep one direction until the range runs out),
+  // 'chrom' (as near, with beat 2 a half step into beat 3). opts.start: which chord tone the line begins on (0 root, 1 third, ...).
+  // opts.sub: tritone substitute for every dominant that resolves down a fifth. opts.sharp: spell non-chord tones with sharps.
+  // Chord tones are on beats 1 and 3, and the last beat of every chord is a half step from the note that follows.
+  function buildLine(bars, opts) {
+    opts = opts || {};
+    const sl = slots(bars).map(x => ({ bar: x.bar, t: x.t, beats: x.beats, ch: x.ch })); if (!sl.length) return [];
+    if (opts.sub) sl.forEach((x, i) => { const nx = sl[(i + 1) % sl.length]; if (x.ch.q === '7' && mod(pcOf(nx.ch.root) - pcOf(x.ch.root), 12) === 5) x.ch = { root: trRoot(nx.ch.root, { ds: 1, st: 1 }), q: '7' }; });
+    const LO = 40, HI = 62, mode = opts.mode || 'near', sgn = x => x > 0 ? 1 : x < 0 ? -1 : 0;
+    const tones = (ch, idx) => { const out = []; chordTones(ch).forEach((t, i) => { if (idx && !idx.includes(i)) return; for (let m = LO - 12; m <= HI + 12; m++) if (mod(m, 12) === t.pc) out.push(m); }); return out.sort((a, b) => a - b); };
+    const scaleOf = ch => { const st = SCALES[Q[ch.q].sc].s.map(x => x[0]), r = pcOf(ch.root), out = []; for (let m = LO - 2; m <= HI + 2; m++) if (st.includes(mod(m - r, 12))) out.push(m); return out; };
+    const sp = (ch, m) => { const ct = chordTones(ch).find(x => x.pc === mod(m, 12)); if (ct) return withLetter(m, ct.l); const nat = spell(m); return nat.a === 0 ? nat : spell(m, !!opts.sharp); };
+    const ct0 = chordTones(sl[0].ch), first = ct0[Math.min(opts.start || 0, ct0.length - 1)];
+    const a0 = midi(mode === 'down' ? place(first, 57, 50, HI) : place(first, 43, LO, 52));
+    let cur = a0, d = mode === 'down' ? -1 : 1; const lines = [];
+    sl.forEach((x, i) => {
+      const nx = sl[(i + 1) % sl.length], last = i === sl.length - 1, line = [cur]; let pos = cur;
+      if (x.beats >= 3) { // a chord tone on beat 3 (beat 2 of a three-beat chord), at least a third away in the direction of travel
+        const pick = dir => tones(x.ch).filter(c => dir * (c - cur) >= 3 && c >= LO && c <= HI).sort((p, q) => Math.abs(p - cur) - Math.abs(q - cur))[0];
+        let m3 = pick(d); if (m3 == null) { d = -d; m3 = pick(d); } if (m3 == null) m3 = cur;
+        if (x.beats >= 4) {
+          const between = scaleOf(x.ch).filter(c => d * (c - cur) > 0 && d * (m3 - c) > 0), mid = (cur + m3) / 2;
+          let m2 = mode === 'chrom' ? m3 - d : between.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))[0];
+          if (m2 == null || m2 === cur) m2 = cur + d;
+          line.push(m2); for (let k = 4; k < x.beats; k++) line.push(m2);
+        }
+        line.push(m3); pos = m3;
+      }
+      let t;
+      if (last) t = [a0 - 12, a0, a0 + 12].filter(c => c >= LO && c <= HI).sort((p, q) => Math.abs(p - pos) - Math.abs(q - pos))[0]; // aim at the nearest octave of the first note; the loop restarts on the written one
+      else {
+        const cands = tones(nx.ch, opts.sub ? [0] : [0, 1, 2]).filter(c => c >= LO && c <= HI); // with substitutes the point is the root motion
+        if (mode === 'up' || mode === 'down') { t = d > 0 ? cands.filter(c => c > pos)[0] : cands.filter(c => c < pos).pop(); if (t == null) { d = -d; t = d > 0 ? cands.filter(c => c > pos)[0] : cands.filter(c => c < pos).pop(); } if (t == null) t = cands[0]; }
+        else { const cost = c => (c === pos ? 2.5 : Math.abs(c - pos)) + (sgn(c - pos) === -d ? 0.25 : 0); t = cands.slice().sort((p, q) => cost(p) - cost(q))[0]; if (t !== pos) d = sgn(t - pos); if (t > HI - 5) d = -1; if (t < LO + 3) d = 1; }
+      }
+      if (x.beats >= 2) { let ap = pos > t ? t + 1 : pos < t ? t - 1 : t - d; if (ap === pos) ap = 2 * t - ap; line.push(ap); }
+      lines.push(line); cur = t;
+    });
+    const out = bars.map(() => ({ notes: [], chords: [] }));
+    sl.forEach((x, i) => { const b = out[x.bar]; b.chords.push({ t: x.t, ch: x.ch }); lines[i].forEach((m, j) => b.notes.push(Object.assign(N(sp(x.ch, m), 2), { ch: j === 0 ? [x.ch] : null, lab: degreeLabel(x.ch, m) }))); });
+    out.forEach(b => { let t = 0; b.notes.forEach(n => { n.t = t; t += n.r; }); });
+    return out.filter(b => b.notes.length);
+  }
+  // Marks how each new chord is reached, on the note before it: a half or whole step with its direction, V from the fifth, = repeated.
+  function annotate(bars) {
+    let prev = null;
+    bars.forEach(b => b.notes.forEach(n => {
+      if (!n.p) { prev = null; return; }
+      if (n.ch && n.ch.length && prev && !n.cont) { const iv = midi(n.p) - midi(prev.p); prev.ann = iv === 1 ? '½↑' : iv === -1 ? '½↓' : iv === 2 ? 'W↑' : iv === -2 ? 'W↓' : iv === 5 || iv === -7 ? 'V' : iv === 0 ? '=' : null; }
+      prev = n;
+    }));
+    return bars;
+  }
+  // A playable chord chart from stored chords: bars of [[beat offset in eighths, root letter, root alteration, quality], ...].
+  function chartBars(stored) {
+    return stored.map((cs, i) => ({ chords: cs.map(c => ({ t: c[0], ch: { root: { l: c[1], a: c[2] }, q: Q[c[3]] ? c[3] : 'maj' } })), notes: [N(null, 8)] }));
+  }
+  // A take as notation: one quarter note (or rest) per beat laid over the chart's bars, for as many passes as were played.
+  // beats: written MIDI numbers or null. Notes are spelled from the chord sounding at that beat.
+  function heardBars(bars, beats, sharp) {
+    const out = []; let active = null, k = 0;
+    while (k < beats.length) {
+      const b = bars[out.length % bars.length], cs = (b.chords || []).slice().sort((p, q) => p.t - q.t), notes = [];
+      for (let j = 0; j < 4; j++) {
+        const t = j * 2, begins = cs.filter(c => Math.abs(c.t - t) < 0.01 && !c.carried), here = cs.filter(c => c.t <= t + 0.01); if (here.length) active = here[here.length - 1].ch;
+        const m = k < beats.length ? beats[k] : null; k++;
+        let p = null; if (m != null) { const ct = active && chordTones(active).find(x => x.pc === mod(m, 12)), nat = spell(m); p = ct ? withLetter(m, ct.l) : nat.a === 0 ? nat : spell(m, !!sharp); }
+        notes.push(Object.assign(N(p, 2), { t, ch: begins.length ? begins.map(c => c.ch) : null }));
+      }
+      out.push({ chords: cs, notes });
+    }
+    return out;
+  }
   function rhythmOnly(bars) { return bars.map(b => ({ chords: b.chords, notes: b.notes.map(n => Object.assign({}, n, { p: n.p ? { l: 1, a: 0, o: 3 } : null, lab: null })) })); }
 
   /* ---- cells: 5-note fragments with their rhythm ---- */
@@ -367,6 +446,7 @@
         const beamable = !!n.p && n.d < 2, inTup = n.tn && !n.ts;
         if (!(beamable && prevBeam && (inTup || Math.abs(pos % 4) > 0.01))) s += ' ';
         if (n.ch && n.ch.length) s += '"' + n.ch.map(chordName).join(' ') + '"';
+        if (opts.ann && n.ann) s += '"^' + n.ann + '"';
         if (n.ts) s += '(' + (n.tn || 3);
         if (!n.p) s += 'z' + len(n.d);
         else {
@@ -403,5 +483,5 @@
     'ln:B': { title: 'PC line B', where: 'Freight Trane, bars 8–12 of the form', key: 'Ab', bars: parseLine('[Bm7] D3 F#3 [E7] E3 B3 | [Bbm7] F3 G3 Ab3 A3 | [Eb7] Bb3 C4 Db4 B3 | [Ab7] C4 G3 [F7] Eb4 E4 | [Bbm7] F4 E4/ E4/ [Eb7] Eb4 Eb3') }
   };
 
-  G.Core = { KEYS, keyByName, midi, importXML, passage, inKey, addDegrees, slots, walkingLine, chordToneLine, arpLine, rootLine, guideLine, chart, rhythmOnly, cells, cellBars, cellCycle, mainChord, scaleSet, toABC, chordName, chordIvs: c => ({ pc: pcOf(c.root), t: Q[c.q].t }), LINES, interval, transpose };
+  G.Core = { KEYS, keyByName, midi, importXML, passage, inKey, addDegrees, slots, walkingLine, chordToneLine, arpLine, rootLine, guideLine, chart, cadence, buildLine, annotate, chartBars, heardBars, rhythmOnly, cells, cellBars, cellCycle, mainChord, scaleSet, toABC, chordName, chordIvs: c => ({ pc: pcOf(c.root), t: Q[c.q].t }), LINES, interval, transpose };
 })(typeof window !== 'undefined' ? window : globalThis);

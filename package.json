@@ -5,8 +5,13 @@
   "scripts": {
     "build": "node build.js",
     "serve": "python -m http.server 8642 --bind 127.0.0.1",
-    "test": "node test/core.test.js heads/Yardbird_Suite.musicxml"
+    "test": "node test/core.test.js heads/Yardbird_Suite.musicxml && node test/build.test.js && node test/listen.test.js",
+    "charts": "node tools/charts.js"
   },
-  "dependencies": { "abcjs": "6.7.3" },
-  "devDependencies": { "jsdom": "31.0.1" }
+  "dependencies": {
+    "abcjs": "6.7.3"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
 }
